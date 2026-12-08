@@ -1,0 +1,54 @@
+import "server-only";
+import type { UIMessage } from "ai";
+import { db } from "./supabase";
+
+export async function ensureConversation(id: string, userEmail: string, firstText: string, mode: string) {
+  const { data } = await db().from("ai_conversations").select("id").eq("id", id).maybeSingle();
+  if (data) {
+    await db().from("ai_conversations").update({ model_mode: mode, updated_at: new Date().toISOString() }).eq("id", id);
+    return;
+  }
+  const title = firstText.replace(/\s+/g, " ").trim().slice(0, 60) || "New chat";
+  const { error } = await db().from("ai_conversations").insert({ id, user_email: userEmail, title, model_mode: mode });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveMessages(conversationId: string, messages: UIMessage[], modelUsed?: string) {
+  const rows = messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m, i, arr) => ({
+      id: m.id,
+      conversation_id: conversationId,
+      role: m.role,
+      parts: m.parts,
+      model_used: m.role === "assistant" && i === arr.length - 1 ? (modelUsed ?? null) : undefined,
+    }));
+  if (!rows.length) return;
+  const { error } = await db().from("ai_messages").upsert(rows, { onConflict: "id" });
+  if (error) console.error("saveMessages", error.message);
+}
+
+export async function loadMessages(conversationId: string): Promise<UIMessage[]> {
+  const { data } = await db()
+    .from("ai_messages")
+    .select("id, role, parts, model_used")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true });
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    role: r.role,
+    parts: r.parts,
+    metadata: r.model_used ? { model: r.model_used } : undefined,
+  })) as UIMessage[];
+}
+
+export async function listConversations(userEmail: string) {
+  const { data } = await db()
+    .from("ai_conversations")
+    .select("id, title, pinned, updated_at")
+    .eq("user_email", userEmail)
+    .order("pinned", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .limit(100);
+  return data ?? [];
+}

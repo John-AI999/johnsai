@@ -1,0 +1,300 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport, type UIMessage } from "ai";
+import { useEffect, useRef, useState } from "react";
+import { Markdown } from "./Markdown";
+import { VoiceButton } from "./VoiceButton";
+
+type Mode = "auto" | "claude" | "gpt" | "grok";
+const MODES: { id: Mode; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "claude", label: "Claude" },
+  { id: "gpt", label: "GPT" },
+  { id: "grok", label: "Grok" },
+];
+
+const TOOL_LABEL: Record<string, string> = {
+  search_knowledge: "Checked John's knowledge",
+  search_files: "Searched files",
+  list_files: "Listed files",
+  describe_spreadsheet: "Read spreadsheet",
+  query_spreadsheet: "Calculated from spreadsheet",
+  check_order: "Ran order checker",
+  propose_knowledge: "Saved a draft for approval",
+};
+
+interface Meta {
+  model?: string;
+  provider?: string;
+  fellBack?: boolean;
+}
+
+interface Attached {
+  id: string;
+  name: string;
+  status: string;
+  error?: string;
+}
+
+const SUGGESTIONS = [
+  "What do you know about how I run Sesanova?",
+  "Check order ",
+  "Summarise the Excel I just uploaded",
+  "What is my rule for trouser length?",
+];
+
+export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string; initialMessages: UIMessage[]; initialMode?: Mode }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [input, setInput] = useState("");
+  const [files, setFiles] = useState<Attached[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const modeRef = useRef(mode);
+  const filesRef = useRef<string[]>([]);
+  modeRef.current = mode;
+
+  const { messages, sendMessage, status, stop, regenerate, error } = useChat({
+    id,
+    messages: initialMessages,
+    transport: new DefaultChatTransport({
+      api: "/api/chat",
+      body: () => ({ mode: modeRef.current, fileIds: filesRef.current }),
+    }),
+    onFinish: () => window.dispatchEvent(new Event("johnsai:chats-changed")),
+  });
+
+  const busy = status === "submitted" || status === "streaming";
+  const bottom = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, status]);
+
+  useEffect(() => {
+    const t = textarea.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 220) + "px";
+  }, [input]);
+
+  async function upload(list: FileList | null) {
+    if (!list?.length) return;
+    setUploading(true);
+    const fd = new FormData();
+    Array.from(list).slice(0, 10).forEach((f) => fd.append("files", f));
+    try {
+      const r = await fetch("/api/files", { method: "POST", body: fd });
+      const j = await r.json();
+      setFiles((cur) => [...cur, ...((j.files ?? []) as Attached[])]);
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  function send(text: string) {
+    const t = text.trim();
+    if (!t || busy || uploading) return;
+    filesRef.current = files.filter((f) => f.status === "ready").map((f) => f.id);
+    const names = files.filter((f) => f.status === "ready").map((f) => f.name);
+    const full = names.length ? `${t}\n\n_Attached: ${names.join(", ")}_` : t;
+    if (messages.length === 0 && window.location.pathname === "/") window.history.replaceState(null, "", `/c/${id}`);
+    sendMessage({ text: full });
+    setInput("");
+    setFiles([]);
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between gap-2 border-b border-rule px-4 py-2 md:px-8">
+        <div className="flex rounded-lg border border-rule bg-card p-0.5 text-sm" role="radiogroup" aria-label="Model">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-md px-2.5 py-1 ${mode === m.id ? "bg-ink text-paper" : "text-ink-2 hover:text-ink"}`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <span className="hidden text-xs text-ink-3 sm:block">
+          {mode === "auto" ? "Picks the best model for each question" : `Always uses ${MODES.find((m) => m.id === mode)?.label}`}
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 md:px-8">
+        <div className="mx-auto max-w-3xl py-6">
+          {messages.length === 0 && (
+            <div className="pt-10 text-center md:pt-20">
+              <h2 className="font-serif text-3xl font-semibold tracking-tight">Good to see you, John.</h2>
+              <p className="mt-2 text-ink-2">Ask anything — about Sesanova, an order, a file, or the day ahead.</p>
+              <div className="mx-auto mt-8 grid max-w-xl gap-2 sm:grid-cols-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => (s.endsWith(" ") ? (setInput(s), textarea.current?.focus()) : send(s))}
+                    className="rounded-lg border border-rule bg-card px-3 py-2.5 text-left text-sm text-ink-2 hover:border-accent hover:text-ink"
+                  >
+                    {s.endsWith(" ") ? `${s}…` : s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((m) => {
+            const meta = (m.metadata ?? {}) as Meta;
+            const text = m.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("");
+            const tools = m.parts.filter((p) => p.type.startsWith("tool-"));
+            return (
+              <div key={m.id} className={`mb-6 ${m.role === "user" ? "flex justify-end" : ""}`}>
+                {m.role === "user" ? (
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 text-[15px] whitespace-pre-wrap text-ink">
+                    {text}
+                  </div>
+                ) : (
+                  <div>
+                    {tools.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {tools.map((t, i) => {
+                          const name = t.type.slice(5);
+                          const state = (t as { state?: string }).state;
+                          return (
+                            <span key={i} className="rounded-full border border-rule bg-paper-2 px-2 py-0.5 text-xs text-ink-2">
+                              {TOOL_LABEL[name] ?? name}
+                              {state && state !== "output-available" && state !== "output-error" ? "…" : ""}
+                              {state === "output-error" ? " (failed)" : ""}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {text && <Markdown text={text} />}
+                    {meta.model && (
+                      <div className="mt-2 flex items-center gap-3 text-xs text-ink-3">
+                        <span title={meta.fellBack ? "The first-choice model failed, so another answered" : undefined}>
+                          {meta.model}
+                          {meta.fellBack ? " · fallback" : ""}
+                        </span>
+                        <button onClick={() => navigator.clipboard.writeText(text)} className="hover:text-ink">
+                          Copy
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {status === "submitted" && <div className="mb-6 text-sm text-ink-3">Thinking…</div>}
+          {error && (
+            <div className="mb-6 rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
+              Something went wrong. {" "}
+              <button onClick={() => regenerate()} className="underline">
+                Try again
+              </button>
+            </div>
+          )}
+          <div ref={bottom} />
+        </div>
+      </div>
+
+      <div className="border-t border-rule bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-8">
+        <div className="mx-auto max-w-3xl">
+          {files.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {files.map((f) => (
+                <span
+                  key={f.id ?? f.name}
+                  title={f.error}
+                  className={`flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs ${
+                    f.status === "ready" ? "border-rule bg-card text-ink-2" : "border-bad/40 bg-bad-soft text-bad"
+                  }`}
+                >
+                  {f.name}
+                  {f.status !== "ready" && " — failed"}
+                  <button onClick={() => setFiles((c) => c.filter((x) => x !== f))} aria-label={`Remove ${f.name}`}>
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(input);
+            }}
+            className="flex items-end gap-2 rounded-2xl border border-rule bg-card p-2 shadow-sm focus-within:border-accent"
+          >
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,image/*"
+              onChange={(e) => upload(e.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={uploading}
+              title="Attach files"
+              aria-label="Attach files"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-rule text-ink-2 hover:border-accent hover:text-accent disabled:opacity-40"
+            >
+              {uploading ? (
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-ink-3 border-t-transparent" />
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M10.5 4.5 5.4 9.6a1.5 1.5 0 0 0 2.1 2.1l5.3-5.3a3 3 0 0 0-4.2-4.2L3.3 7.5a4.5 4.5 0 0 0 6.4 6.4l3.8-3.8" />
+                </svg>
+              )}
+            </button>
+            <textarea
+              ref={textarea}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send(input);
+                }
+              }}
+              rows={1}
+              placeholder={uploading ? "Reading your files…" : "Message JohnsAI"}
+              className="max-h-56 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] text-ink placeholder:text-ink-3 focus:outline-none"
+            />
+            <VoiceButton disabled={busy} onText={(t) => setInput((cur) => (cur ? `${cur} ${t}` : t))} />
+            {busy ? (
+              <button
+                type="button"
+                onClick={() => stop()}
+                className="h-9 shrink-0 rounded-full border border-rule px-3 text-sm text-ink-2 hover:text-ink"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim() || uploading}
+                className="h-9 shrink-0 rounded-full bg-accent px-4 text-sm font-medium text-accent-ink disabled:opacity-40"
+              >
+                Send
+              </button>
+            )}
+          </form>
+          <p className="mt-1.5 text-center text-[11px] text-ink-3">
+            JohnsAI can be wrong. Check anything that goes to the factory or a customer.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

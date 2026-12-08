@@ -1,26 +1,102 @@
 @import "tailwindcss";
 
+/*
+  JohnsAI palette: paper, ink and oxblood, like a tailor's order book.
+  No green anywhere (John's preference). Status colours use amber and rose.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --paper: #faf7f2;
+  --paper-2: #f3eee5;
+  --card: #ffffff;
+  --ink: #1d2433;
+  --ink-2: #4a5263;
+  --ink-3: #7b8292;
+  --rule: #e4ddd0;
+  --accent: #7a2e3a;
+  --accent-ink: #ffffff;
+  --accent-soft: #f4e6e8;
+  --ok: #2f4a7a;
+  --ok-soft: #e7ecf6;
+  --warn: #9a5b0b;
+  --warn-soft: #fbefdc;
+  --bad: #a11d33;
+  --bad-soft: #fbe5e8;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --paper: #14161c;
+    --paper-2: #1b1e26;
+    --card: #20242d;
+    --ink: #ece7de;
+    --ink-2: #b9b3a8;
+    --ink-3: #8b867d;
+    --rule: #2f333d;
+    --accent: #d08a95;
+    --accent-ink: #1b1214;
+    --accent-soft: #3a2328;
+    --ok: #9db4e3;
+    --ok-soft: #222c40;
+    --warn: #e7b468;
+    --warn-soft: #3a2d18;
+    --bad: #f08a9a;
+    --bad-soft: #3d1f25;
   }
 }
 
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+}
+
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.prose-chat p { margin: 0.5em 0; line-height: 1.6; }
+.prose-chat ul { list-style: disc; padding-left: 1.25rem; margin: 0.5em 0; }
+.prose-chat ol { list-style: decimal; padding-left: 1.25rem; margin: 0.5em 0; }
+.prose-chat li { margin: 0.2em 0; }
+.prose-chat h1, .prose-chat h2, .prose-chat h3 { font-family: var(--font-serif); font-weight: 600; margin: 0.9em 0 0.4em; }
+.prose-chat h1 { font-size: 1.3rem; }
+.prose-chat h2 { font-size: 1.15rem; }
+.prose-chat h3 { font-size: 1.02rem; }
+.prose-chat code { background: var(--paper-2); padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; }
+.prose-chat pre { background: var(--paper-2); padding: 0.75rem; border-radius: 8px; overflow-x: auto; margin: 0.6em 0; }
+.prose-chat pre code { background: none; padding: 0; }
+.prose-chat table { border-collapse: collapse; margin: 0.6em 0; font-size: 0.92em; display: block; overflow-x: auto; }
+.prose-chat th, .prose-chat td { border: 1px solid var(--rule); padding: 0.35rem 0.6rem; text-align: left; }
+.prose-chat th { background: var(--paper-2); font-weight: 600; }
+.prose-chat a { color: var(--accent); text-decoration: underline; }
+.prose-chat blockquote { border-left: 3px solid var(--accent); padding-left: 0.75rem; color: var(--ink-2); margin: 0.6em 0; }
+
+.stitch {
+  background-image: linear-gradient(90deg, var(--rule) 50%, transparent 50%);
+  background-size: 10px 1px;
+  background-repeat: repeat-x;
+  height: 1px;
 }
