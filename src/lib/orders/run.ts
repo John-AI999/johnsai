@@ -30,6 +30,14 @@ async function crmRangeRules(): Promise<RuleRef[]> {
   }));
 }
 
+/** Measurement code → name ("CH" → "Chest") from the CRM, for readable messages. */
+async function pointLabels(): Promise<Record<string, string>> {
+  if (process.env.ORDERS_SOURCE === "sample") return {};
+  const { data, error } = await db().from("measurement_points").select("code, label_en");
+  if (error) return {};
+  return Object.fromEntries((data ?? []).filter((p) => p.label_en).map((p) => [String(p.code), String(p.label_en)]));
+}
+
 /** John's approved rules from Knowledge, plus the CRM's measurement ranges. */
 export async function loadRules(): Promise<RuleRef[]> {
   const { data, error } = await db()
@@ -64,7 +72,7 @@ export async function runCheck(orderRef: string, opts: { explain?: boolean } = {
   if (!order) throw new Error(`Order ${orderRef} not found`);
   const rules = await loadRules();
   const prev = await previousOrder(order);
-  const res = checkOrder(order, rules, prev);
+  const res = checkOrder(order, rules, prev, await pointLabels());
   const explanation = opts.explain === false ? null : await explain(order, res);
   await db().from("ai_order_checks").insert({
     order_ref: order.orderRef,

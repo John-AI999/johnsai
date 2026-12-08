@@ -54,7 +54,17 @@ function appliesTo(rule: Rule, garment: string): boolean {
   return norm(garment).includes(norm(rule.garment));
 }
 
-export function checkOrder(order: NormalizedOrder, rules: RuleRef[], previous?: NormalizedOrder | null): CheckResult {
+export function checkOrder(
+  order: NormalizedOrder,
+  rules: RuleRef[],
+  previous?: NormalizedOrder | null,
+  /** Display names for measurement codes, e.g. { CH: "Chest" }. */
+  labels: Record<string, string> = {},
+): CheckResult {
+  const name = (code: string) => {
+    const key = Object.keys(labels).find((k) => norm(k) === norm(code));
+    return key ? labels[key] : code;
+  };
   const flags: Flag[] = [];
   let applied = 0;
 
@@ -69,14 +79,14 @@ export function checkOrder(order: NormalizedOrder, rules: RuleRef[], previous?: 
       case "required":
         for (const f of rule.fields) {
           const v = get(order.measurements, f);
-          if (v === undefined || v === null) push(f, `${f} is missing`, null);
+          if (v === undefined || v === null) push(f, `${name(f)} is missing`, null);
         }
         break;
       case "range": {
         const v = get(order.measurements, rule.field);
         if (v === undefined || v === null) break; // missing values are the "required" rule's job
-        if (rule.min !== undefined && v < rule.min) push(rule.field, `${rule.field} ${v} is below the minimum ${rule.min}`, v);
-        if (rule.max !== undefined && v > rule.max) push(rule.field, `${rule.field} ${v} is above the maximum ${rule.max}`, v);
+        if (rule.min !== undefined && v < rule.min) push(rule.field, `${name(rule.field)} ${v} is below the minimum ${rule.min}`, v);
+        if (rule.max !== undefined && v > rule.max) push(rule.field, `${name(rule.field)} ${v} is above the maximum ${rule.max}`, v);
         break;
       }
       case "diff": {
@@ -84,7 +94,7 @@ export function checkOrder(order: NormalizedOrder, rules: RuleRef[], previous?: 
         const b = get(order.measurements, rule.b);
         if (a == null || b == null) break;
         const d = Math.round((a - b) * 100) / 100;
-        const label = `${rule.a} − ${rule.b}`;
+        const label = `${name(rule.a)} − ${name(rule.b)}`;
         if (rule.minDiff !== undefined && d < rule.minDiff) push(rule.a, `${label} is ${d}, below ${rule.minDiff}`, d);
         if (rule.maxDiff !== undefined && d > rule.maxDiff) push(rule.a, `${label} is ${d}, above ${rule.maxDiff}`, d);
         break;
@@ -98,7 +108,7 @@ export function checkOrder(order: NormalizedOrder, rules: RuleRef[], previous?: 
         if (change > rule.maxChange)
           push(
             rule.field,
-            `${rule.field} changed by ${change} since order ${previous.orderRef} (${before} → ${now}); limit ${rule.maxChange}`,
+            `${name(rule.field)} changed by ${change} since order ${previous.orderRef} (${before} → ${now}); limit ${rule.maxChange}`,
             now,
           );
         break;

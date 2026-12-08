@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "import:history": "node --env-file=.env.local --import tsx scripts/import-history.ts",
-    "start:standalone": "node .next/standalone/server.js",
     "seed:demo": "node --env-file=.env.local --import tsx scripts/seed-demo-rules.ts"
   },
   "dependencies": {

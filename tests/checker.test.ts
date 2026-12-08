@@ -49,6 +49,13 @@ describe("checkOrder", () => {
   });
 });
 
+describe("labels", () => {
+  it("uses measurement names in messages", () => {
+    const r = checkOrder(order({ CH: 40, WA: 39 , sleeve: 25}), [{ id: "x", title: "drop", rule: { type: "diff", a: "CH", b: "WA", minDiff: 2 } }], null, { CH: "Chest", WA: "Waist" });
+    expect(r.flags[0].message).toBe("Chest − Waist is 1, below 2");
+  });
+});
+
 describe("parseRule", () => {
   it("rejects incomplete rules", () => {
     expect(parseRule({ type: "range", field: "chest" })).toBeNull();
