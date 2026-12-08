@@ -69,6 +69,25 @@ export async function getOrder(orderRef: string): Promise<NormalizedOrder | null
   return data ? normalize(data as ViewRow) : null;
 }
 
+/** All items of an order: accepts "SO-1234" (every item) or "SO-1234 / 2" (one item). */
+export async function findOrderItems(ref: string): Promise<NormalizedOrder[]> {
+  const r = ref.trim();
+  if (SOURCE === "sample") {
+    const all = await loadSample();
+    return all.filter((o) => o.orderRef === r || o.orderRef.startsWith(`${r} / `));
+  }
+  const exact = await getOrder(r);
+  if (exact) return [exact];
+  const safe = r.replace(/[%_]/g, "");
+  const { data, error } = await db()
+    .from("ai_orders_v")
+    .select("order_ref, customer_ref, garment, order_date, measurements")
+    .like("order_ref", `${safe} / %`)
+    .limit(20);
+  if (error) throw new Error(error.message);
+  return (data as ViewRow[]).map(normalize);
+}
+
 /** The same customer's most recent earlier order of the same garment, for history checks. */
 export async function previousOrder(o: NormalizedOrder): Promise<NormalizedOrder | null> {
   if (SOURCE === "sample") {

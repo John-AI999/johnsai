@@ -4,10 +4,33 @@ import { db } from "@/lib/db/supabase";
 import { fastModel, MODEL_IDS } from "@/lib/ai/models";
 import { logUsage } from "@/lib/ai/usage";
 import { checkOrder, parseRule, type CheckResult, type RuleRef } from "./checker";
-import { getOrder, listOrders, previousOrder } from "./source";
+import { findOrderItems, getOrder, listOrders, previousOrder } from "./source";
 import type { NormalizedOrder } from "./checker";
 
-/** Approved knowledge items that carry a machine-checkable rule. */
+/**
+ * The min/max limits already stored in the CRM's measurement_points table.
+ * They become range rules on the order's final measurement for that point.
+ */
+async function crmRangeRules(): Promise<RuleRef[]> {
+  if (process.env.ORDERS_SOURCE === "sample" || process.env.USE_CRM_RANGES === "false") return [];
+  const { data, error } = await db()
+    .from("measurement_points")
+    .select("code, label_en, min_in, max_in")
+    .or("min_in.not.is.null,max_in.not.is.null");
+  if (error) return []; // the CRM table is optional
+  return (data ?? []).map((p) => ({
+    id: `crm:${p.code}`,
+    title: `CRM range: ${p.label_en ?? p.code}`,
+    rule: {
+      type: "range" as const,
+      field: String(p.code),
+      min: p.min_in === null ? undefined : Number(p.min_in),
+      max: p.max_in === null ? undefined : Number(p.max_in),
+    },
+  }));
+}
+
+/** John's approved rules from Knowledge, plus the CRM's measurement ranges. */
 export async function loadRules(): Promise<RuleRef[]> {
   const { data, error } = await db()
     .from("ai_knowledge_items")
@@ -15,9 +38,10 @@ export async function loadRules(): Promise<RuleRef[]> {
     .eq("status", "approved")
     .not("rule", "is", null);
   if (error) throw new Error(error.message);
-  return (data ?? [])
+  const johns = (data ?? [])
     .map((r) => ({ id: r.id as string, title: r.title as string, rule: parseRule(r.rule) }))
     .filter((r): r is RuleRef => r.rule !== null);
+  return [...johns, ...(await crmRangeRules())];
 }
 
 async function explain(order: NormalizedOrder, res: CheckResult): Promise<string | null> {
@@ -50,6 +74,15 @@ export async function runCheck(orderRef: string, opts: { explain?: boolean } = {
     mode: "shadow",
   });
   return { order, previous: prev, ...res, explanation };
+}
+
+/** Checks every item of an order ("SO-1234") or a single item ("SO-1234 / 2"). */
+export async function runChecksFor(ref: string) {
+  const items = await findOrderItems(ref);
+  if (!items.length) throw new Error(`Order ${ref} not found`);
+  const out = [];
+  for (const it of items) out.push(await runCheck(it.orderRef));
+  return out;
 }
 
 export async function runBatch(limit = 20) {

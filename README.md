@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# JohnsAI — P0
 
-## Getting Started
+John's private AI assistant for John Tailor and Sesanova: chat with Claude, GPT and Grok (auto-routed), voice input, files and exact Excel answers, John's approved knowledge and profile, and an order checker preview that reads the CRM (read-only).
 
-First, run the development server:
+## Run it on the VM (Ubuntu 24.04)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# 1. Tools (once)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs git
+sudo npm i -g pnpm@10
+
+# 2. Code
+git clone https://github.com/John-AI999/johnsai && cd johnsai
+pnpm install
+cp .env.example .env.local   # then fill it in (see below)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 3. Supabase (once)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+In the Supabase dashboard of the CRM project:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **SQL Editor** → paste and run `supabase/migrations/0001_johnsai_p0.sql`. It only adds `ai_*` tables, two search functions and a private `ai-files` storage bucket. It does not touch CRM tables.
+2. **Authentication → URL Configuration**: set *Site URL* to the app address (e.g. `https://ai.sesanova.com`, or `http://localhost:3000` while testing) and add `<that address>/auth/callback` to *Redirect URLs*.
+3. **Authentication → Providers → Email**: enabled (magic link). Only emails in `ALLOWED_EMAILS` can get in.
+4. Run `supabase/migrations/0002_orders_view.sql` too. It creates one read-only view over `orders`, `order_items`, `item_measurements`, `customers` and `garment_types` for the order checker. Set `ORDERS_SOURCE=sample` instead if you want to try the checker on demo orders first.
 
-## Learn More
+### 4. Fill `.env.local`
 
-To learn more about Next.js, take a look at the following resources:
+Supabase URL, anon key and service-role key (Project Settings → API); John's Anthropic, OpenAI and xAI keys; `ALLOWED_EMAILS`; `APP_URL`; a random `JOHNSAI_API_KEY` (`openssl rand -hex 32`). Keys live only in this file on the VM.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 5. Start
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+pnpm build && pnpm start          # production, port 3000
+# or while developing:
+pnpm dev
+```
 
-## Deploy on Vercel
+From your laptop: `ssh -L 3000:localhost:3000 ubuntu@<vm-ip>` then open http://localhost:3000.
+For John, put it behind HTTPS (Caddy is simplest: `ai.sesanova.com { reverse_proxy localhost:3000 }`) and keep it running with `pm2 start "pnpm start" --name johnsai`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Load John's knowledge
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# Try the order checker with demo rules and demo orders (ORDERS_SOURCE=sample)
+pnpm seed:demo
+
+# Import AI history (unzip the exports first). Everything arrives as DRAFTS.
+pnpm import:history \
+  --chatgpt exports/chatgpt/conversations.json \
+  --claude  exports/claude/conversations.json \
+  --grok    exports/grok/<file>.json \
+  --memory  exports/memory-chatgpt.md --memory exports/memory-claude.md --memory exports/memory-grok.md \
+  --rules   exports/tailoring-rules.md
+# add --dry-run to preview, --limit 50 to try a small batch first
+```
+
+Then John reviews on **Knowledge** (approve / edit / reject). Approved items appear on **Profile** and are used in chat. Approved items with an order rule drive the **Order checker**.
+
+Keep the exports on the VM, outside the repo folder (`exports/` is git-ignored).
+
+## n8n
+
+```
+POST https://<app>/api/v1/ask
+Authorization: Bearer <JOHNSAI_API_KEY>
+Content-Type: application/json
+
+{ "question": "Summarise today's flagged orders" }
+→ { "answer": "...", "model": "..." }
+```
+
+## Checks
+
+```bash
+pnpm typecheck && pnpm test && pnpm build
+```
+
+## What P0 does not do yet
+
+Gmail, calendar, sending anything, Airtable writes, staff users, the Teach JohnsAI interview mode, image generation. The model never changes CRM data and never decides pass/fail on an order. The rule engine does.

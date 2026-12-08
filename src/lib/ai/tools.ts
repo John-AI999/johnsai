@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db/supabase";
 import { embedText, toPgVector } from "./embeddings";
 import { describeSheet, runSheetQuery, type Row } from "@/lib/files/sheet-query";
-import { runCheck } from "@/lib/orders/run";
+import { runChecksFor } from "@/lib/orders/run";
 
 const CATEGORIES = [
   "business", "role", "decision", "tailoring", "operations",
@@ -113,18 +113,20 @@ export function chatTools() {
 
     check_order: tool({
       description:
-        "Run the order checker on one order (by order number/reference). Applies John's approved rules and compares with the customer's previous order. Read-only.",
+        "Run the order checker on an order number (checks every garment item) or one item like \"SO-1234 / 2\". Applies John's approved rules and compares with the customer's previous order. Read-only.",
       inputSchema: z.object({ order_ref: z.string() }),
       execute: async ({ order_ref }) => {
         try {
-          const r = await runCheck(order_ref);
+          const results = await runChecksFor(order_ref);
           return {
-            order: r.orderRef,
-            garment: r.order.garment,
-            result: r.result,
-            flags: r.flags,
-            rulesApplied: r.rulesApplied,
-            explanation: r.explanation,
+            items: results.map((r) => ({
+              item: r.orderRef,
+              garment: r.order.garment,
+              result: r.result,
+              flags: r.flags,
+              rulesApplied: r.rulesApplied,
+              explanation: r.explanation,
+            })),
           };
         } catch (e) {
           return { error: e instanceof Error ? e.message : String(e) };

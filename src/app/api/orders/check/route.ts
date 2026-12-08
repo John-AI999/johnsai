@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { guarded } from "@/lib/api";
-import { runBatch, runCheck } from "@/lib/orders/run";
+import { runBatch, runChecksFor } from "@/lib/orders/run";
 
 export const maxDuration = 300;
 
@@ -10,6 +10,6 @@ const Body = z.object({ orderRef: z.string().optional(), limit: z.number().int()
 export const POST = guarded(async (req) => {
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return Response.json({ error: "Bad request" }, { status: 400 });
-  if (parsed.data.orderRef) return Response.json({ results: [await runCheck(parsed.data.orderRef)] });
+  if (parsed.data.orderRef) return Response.json({ results: await runChecksFor(parsed.data.orderRef) });
   return Response.json({ results: await runBatch(parsed.data.limit ?? 20) });
 });

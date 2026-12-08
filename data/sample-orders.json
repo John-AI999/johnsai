@@ -1,0 +1,153 @@
+[
+ {
+  "order_ref": "DEMO-1001",
+  "customer_ref": "C-201",
+  "garment": "Jacket",
+  "order_date": "2026-09-02",
+  "measurements": {
+   "chest": 40,
+   "waist": 34,
+   "sleeve": 25,
+   "shoulder": 18,
+   "jacket_length": 30
+  }
+ },
+ {
+  "order_ref": "DEMO-1002",
+  "customer_ref": "C-202",
+  "garment": "Jacket",
+  "order_date": "2026-09-10",
+  "measurements": {
+   "chest": 44,
+   "waist": 38,
+   "sleeve": 25.5,
+   "shoulder": 19,
+   "jacket_length": 31
+  }
+ },
+ {
+  "order_ref": "DEMO-1003",
+  "customer_ref": "C-203",
+  "garment": "Jacket",
+  "order_date": "2026-09-18",
+  "measurements": {
+   "chest": 38,
+   "waist": 33,
+   "sleeve": 24.5,
+   "shoulder": 17.5,
+   "jacket_length": 29.5
+  }
+ },
+ {
+  "order_ref": "DEMO-1004",
+  "customer_ref": "C-201",
+  "garment": "Jacket",
+  "order_date": "2026-11-20",
+  "measurements": {
+   "chest": 40,
+   "waist": 37.5,
+   "sleeve": 25,
+   "shoulder": 18,
+   "jacket_length": 30
+  }
+ },
+ {
+  "order_ref": "DEMO-1005",
+  "customer_ref": "C-204",
+  "garment": "Jacket",
+  "order_date": "2026-11-22",
+  "measurements": {
+   "chest": 42,
+   "waist": 41.5,
+   "sleeve": 26,
+   "shoulder": 18.5,
+   "jacket_length": 30.5
+  }
+ },
+ {
+  "order_ref": "DEMO-1006",
+  "customer_ref": "C-205",
+  "garment": "Jacket",
+  "order_date": "2026-11-25",
+  "measurements": {
+   "chest": 46,
+   "waist": 40,
+   "sleeve": null,
+   "shoulder": 19.5,
+   "jacket_length": 31.5
+  }
+ },
+ {
+  "order_ref": "DEMO-1007",
+  "customer_ref": "C-206",
+  "garment": "Jacket",
+  "order_date": "2026-11-28",
+  "measurements": {
+   "chest": 64,
+   "waist": 52,
+   "sleeve": 26,
+   "shoulder": 21,
+   "jacket_length": 32
+  }
+ },
+ {
+  "order_ref": "DEMO-2001",
+  "customer_ref": "C-201",
+  "garment": "Trouser",
+  "order_date": "2026-09-02",
+  "measurements": {
+   "waist": 34,
+   "seat": 40,
+   "inseam": 31,
+   "outseam": 41.5
+  }
+ },
+ {
+  "order_ref": "DEMO-2002",
+  "customer_ref": "C-207",
+  "garment": "Trouser",
+  "order_date": "2026-10-05",
+  "measurements": {
+   "waist": 36,
+   "seat": 42,
+   "inseam": 30,
+   "outseam": 40.5
+  }
+ },
+ {
+  "order_ref": "DEMO-2003",
+  "customer_ref": "C-202",
+  "garment": "Trouser",
+  "order_date": "2026-11-21",
+  "measurements": {
+   "waist": 38,
+   "seat": 44,
+   "inseam": 13,
+   "outseam": 41
+  }
+ },
+ {
+  "order_ref": "DEMO-2004",
+  "customer_ref": "C-208",
+  "garment": "Trouser",
+  "order_date": "2026-11-26",
+  "measurements": {
+   "waist": 32,
+   "seat": 38,
+   "inseam": 32,
+   "outseam": 42
+  }
+ },
+ {
+  "order_ref": "DEMO-2005",
+  "customer_ref": "C-209",
+  "garment": "Trouser",
+  "order_date": "2026-11-29",
+  "measurements": {
+   "waist": 33,
+   "seat": 30,
+   "inseam": 31,
+   "outseam": 41
+  }
+ }
+]

@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import { VoiceButton } from "./VoiceButton";
 
@@ -49,17 +49,12 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<Attached[]>([]);
   const [uploading, setUploading] = useState(false);
-  const modeRef = useRef(mode);
-  const filesRef = useRef<string[]>([]);
-  modeRef.current = mode;
+  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/chat" }), []);
 
   const { messages, sendMessage, status, stop, regenerate, error } = useChat({
     id,
     messages: initialMessages,
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-      body: () => ({ mode: modeRef.current, fileIds: filesRef.current }),
-    }),
+    transport,
     onFinish: () => window.dispatchEvent(new Event("johnsai:chats-changed")),
   });
 
@@ -97,11 +92,11 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
   function send(text: string) {
     const t = text.trim();
     if (!t || busy || uploading) return;
-    filesRef.current = files.filter((f) => f.status === "ready").map((f) => f.id);
+    const fileIds = files.filter((f) => f.status === "ready").map((f) => f.id);
     const names = files.filter((f) => f.status === "ready").map((f) => f.name);
     const full = names.length ? `${t}\n\n_Attached: ${names.join(", ")}_` : t;
     if (messages.length === 0 && window.location.pathname === "/") window.history.replaceState(null, "", `/c/${id}`);
-    sendMessage({ text: full });
+    sendMessage({ text: full }, { body: { mode, fileIds } });
     setInput("");
     setFiles([]);
   }
@@ -196,7 +191,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
           {error && (
             <div className="mb-6 rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
               Something went wrong. {" "}
-              <button onClick={() => regenerate()} className="underline">
+              <button onClick={() => regenerate({ body: { mode, fileIds: [] } })} className="underline">
                 Try again
               </button>
             </div>

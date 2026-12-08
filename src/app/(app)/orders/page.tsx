@@ -50,6 +50,8 @@ export default function OrdersPage() {
     setRules(j.rules);
   }, []);
   useEffect(() => {
+    // Data fetch on mount/filter change; state is set after the request returns.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

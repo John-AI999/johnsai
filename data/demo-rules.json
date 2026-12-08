@@ -1,0 +1,71 @@
+[
+ {
+  "title": "DEMO \u2013 Jacket chest range",
+  "content": "Jacket chest should be between 32 and 60 inches.",
+  "rule": {
+   "type": "range",
+   "field": "chest",
+   "min": 32,
+   "max": 60,
+   "garment": "jacket"
+  }
+ },
+ {
+  "title": "DEMO \u2013 Jacket drop",
+  "content": "Jacket chest should be at least 2 inches more than waist; otherwise ask John.",
+  "rule": {
+   "type": "diff",
+   "a": "chest",
+   "b": "waist",
+   "minDiff": 2,
+   "garment": "jacket",
+   "severity": "escalate"
+  }
+ },
+ {
+  "title": "DEMO \u2013 Jacket required measurements",
+  "content": "Every jacket order needs chest, waist, sleeve, shoulder and length.",
+  "rule": {
+   "type": "required",
+   "fields": [
+    "chest",
+    "waist",
+    "sleeve",
+    "shoulder",
+    "jacket_length"
+   ],
+   "garment": "jacket"
+  }
+ },
+ {
+  "title": "DEMO \u2013 Waist change vs last order",
+  "content": "A waist change of more than 2 inches since the customer's last order must be confirmed.",
+  "rule": {
+   "type": "history",
+   "field": "waist",
+   "maxChange": 2
+  }
+ },
+ {
+  "title": "DEMO \u2013 Trouser inseam range",
+  "content": "Trouser inseam should be between 24 and 38 inches.",
+  "rule": {
+   "type": "range",
+   "field": "inseam",
+   "min": 24,
+   "max": 38,
+   "garment": "trouser"
+  }
+ },
+ {
+  "title": "DEMO \u2013 Seat larger than waist",
+  "content": "Trouser seat should be larger than waist.",
+  "rule": {
+   "type": "diff",
+   "a": "seat",
+   "b": "waist",
+   "minDiff": 1,
+   "garment": "trouser"
+  }
+ }
+]

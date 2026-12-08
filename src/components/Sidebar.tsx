@@ -31,6 +31,8 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   }, []);
 
   useEffect(() => {
+    // Data fetch on mount/filter change; state is set after the request returns.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     const h = () => load();
     window.addEventListener("johnsai:chats-changed", h);

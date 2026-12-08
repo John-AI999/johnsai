@@ -25,6 +25,8 @@ export default function FilesPage() {
     if (r.ok) setFiles((await r.json()).files);
   }, []);
   useEffect(() => {
+    // Data fetch on mount/filter change; state is set after the request returns.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
