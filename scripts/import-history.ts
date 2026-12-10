@@ -109,7 +109,35 @@ async function loadJson(p: string) {
   return JSON.parse(await readFile(p, "utf8"));
 }
 
+/** Checks both API keys up front so a bad key is named clearly, before any work is done. */
+async function checkKeys() {
+  const problems: string[] = [];
+  const a = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!a) problems.push("ANTHROPIC_API_KEY is empty in .env.local");
+  else {
+    const r = await fetch(`${process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com/v1"}/models`, {
+      headers: { "x-api-key": a, "anthropic-version": "2023-06-01" },
+    }).catch((e) => e as Error);
+    if (r instanceof Error) problems.push(`Could not reach Anthropic: ${r.message}`);
+    else if (r.status === 401) problems.push("ANTHROPIC_API_KEY was rejected by Anthropic (invalid key). Create one at console.anthropic.com → API keys.");
+    else if (!r.ok) problems.push(`Anthropic answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  }
+  const o = process.env.OPENAI_API_KEY?.trim();
+  if (!o) problems.push("OPENAI_API_KEY is empty in .env.local (needed to merge duplicates)");
+  else {
+    const r = await fetch(`${process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1"}/models`, {
+      headers: { authorization: `Bearer ${o}` },
+    }).catch((e) => e as Error);
+    if (r instanceof Error) problems.push(`Could not reach OpenAI: ${r.message}`);
+    else if (r.status === 401) problems.push("OPENAI_API_KEY was rejected by OpenAI (invalid key). Create one at platform.openai.com → API keys.");
+    else if (!r.ok) problems.push(`OpenAI answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  }
+  if (problems.length) throw new Error(`API key check failed:\n- ${problems.join("\n- ")}`);
+  console.log("API keys OK (Anthropic, OpenAI).");
+}
+
 async function main() {
+  await checkKeys();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Run with: node --env-file=.env.local … (needs Supabase URL and service key)");
@@ -151,6 +179,7 @@ async function main() {
       text.slice(0, 60000),
       `Source: an AI assistant's summary of what it remembers about John (${path.basename(p)}). Treat statements as John's only if they describe what John said or did; mark anything vague as unsure.`,
     );
+    console.log(`  ${path.basename(p)}: ${items.length} items`);
     found.push(...items.map((i) => ({ ...i, source: "memory_dump", source_ref: path.basename(p) })));
   }
   for (const p of args.rules ?? []) {
