@@ -33,17 +33,22 @@ export async function saveMessages(conversationId: string, messages: UIMessage[]
             : ((m.metadata as { model?: string } | undefined)?.model ?? null),
     }));
   if (!rows.length) return;
-  const { error } = await db().from("ai_messages").upsert(rows, { onConflict: "id" });
+  let { error } = await db().from("ai_messages").upsert(rows, { onConflict: "id" });
+  if (error && /position/.test(error.message)) {
+    // Database is missing migration 0003: still save the chat, just without the order column.
+    console.error("ai_messages.position is missing — run supabase/migrations/0003_message_order.sql");
+    ({ error } = await db().from("ai_messages").upsert(rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "position"))), { onConflict: "id" }));
+  }
   if (error) console.error("saveMessages", error.message);
 }
 
 export async function loadMessages(conversationId: string): Promise<UIMessage[]> {
-  const { data } = await db()
-    .from("ai_messages")
-    .select("id, role, parts, model_used")
-    .eq("conversation_id", conversationId)
-    .order("position", { ascending: true, nullsFirst: true })
-    .order("created_at", { ascending: true });
+  const base = () => db().from("ai_messages").select("id, role, parts, model_used").eq("conversation_id", conversationId);
+  let { data, error } = await base().order("position", { ascending: true, nullsFirst: true }).order("created_at", { ascending: true });
+  if (error) {
+    console.error("loadMessages", error.message);
+    ({ data, error } = await base().order("created_at", { ascending: true }));
+  }
   return (data ?? []).map((r) => ({
     id: r.id,
     role: r.role,

@@ -18,6 +18,7 @@ interface Status {
   workflows: Workflow[];
   api: { keySet: boolean; url: string };
   timezone: string;
+  missingMigrations: string[];
 }
 
 const input = "w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none";
@@ -92,6 +93,15 @@ function SettingsInner() {
         {err && <p className="rounded-lg bg-bad-soft p-3 text-sm text-bad">{err}</p>}
         {!s && !err && <p className="text-sm text-ink-3">Loading…</p>}
 
+        {s && s.missingMigrations.length > 0 && (
+          <div className="rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
+            <p className="font-medium">The database needs updating.</p>
+            <p className="mt-1">
+              In Supabase → SQL Editor, run these files from <code>supabase/migrations</code>: {s.missingMigrations.join(", ")}. Until then some features
+              (like saving chats) won&apos;t work properly.
+            </p>
+          </div>
+        )}
         {s && (
           <>
             <section className={card}>
