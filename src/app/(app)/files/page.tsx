@@ -56,7 +56,7 @@ export default function FilesPage() {
   return (
     <div>
       <PageHeader title="Files" subtitle="PDF, Word, Excel, CSV and images. Every file is searchable in chat.">
-        <input ref={input} type="file" hidden multiple accept=".pdf,.docx,.xls,.xlsx,.csv,.txt,.md,image/*" onChange={(e) => upload(e.target.files)} />
+        <input ref={input} type="file" hidden multiple accept=".pdf,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,image/*" onChange={(e) => upload(e.target.files)} />
         <button
           onClick={() => input.current?.click()}
           disabled={busy}
@@ -98,6 +98,7 @@ export default function FilesPage() {
                       >
                         {f.status}
                       </span>
+                      {f.status === "failed" && f.error && <p className="mt-1 max-w-md text-xs text-bad">{f.error}</p>}
                     </td>
                     <td className="px-3 py-2 text-ink-2">{new Date(f.created_at).toLocaleDateString("en-IN")}</td>
                     <td className="px-3 py-2 text-right">

@@ -23,7 +23,7 @@ export const POST = guarded(async (req, email) => {
   const results = [];
   for (const f of files) {
     if (!kindOf(f.type, f.name)) {
-      results.push({ name: f.name, status: "failed", error: "Unsupported type (use PDF, Word, Excel/CSV, image, text)" });
+      results.push({ name: f.name, status: "failed", error: f.name.toLowerCase().endsWith(".doc") ? "Old Word .doc files can't be read. Save it as .docx or PDF and upload again." : "Unsupported type. Use PDF, Word (.docx), Excel/CSV, an image or text." });
       continue;
     }
     try {

@@ -2,7 +2,8 @@ import "server-only";
 import { anthropic } from "@ai-sdk/anthropic";
 import { openai } from "@ai-sdk/openai";
 import { xai } from "@ai-sdk/xai";
-import type { LanguageModel } from "ai";
+import { wrapLanguageModel, type LanguageModel } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 
 /**
  * Every model ID lives here and can be overridden from .env, so a new model
@@ -38,8 +39,33 @@ export function chatModel(p: Provider): LanguageModel {
 }
 
 /** Small, cheap model for background jobs: extraction, titles, explanations. */
+/**
+ * Small, cheap model for background jobs: image descriptions, order explanations.
+ * Claude first; if that call fails (outage, bad key), the same request goes to GPT.
+ */
 export function fastModel(): LanguageModel {
-  return anthropic(MODEL_IDS.claudeFast);
+  const backup = openai(MODEL_IDS.gpt) as LanguageModelV4;
+  return wrapLanguageModel({
+    model: anthropic(MODEL_IDS.claudeFast) as LanguageModelV4,
+    middleware: {
+      specificationVersion: "v4",
+      wrapGenerate: async ({ doGenerate, params }) => {
+        try {
+          return await doGenerate();
+        } catch (e) {
+          console.error("fast model failed, using GPT:", e instanceof Error ? e.message : e);
+          return backup.doGenerate(params);
+        }
+      },
+      wrapStream: async ({ doStream, params }) => {
+        try {
+          return await doStream();
+        } catch {
+          return backup.doStream(params);
+        }
+      },
+    },
+  });
 }
 
 export function embeddingModel() {

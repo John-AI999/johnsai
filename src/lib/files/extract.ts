@@ -27,10 +27,28 @@ export const ACCEPTED = {
   text: ["text/plain", "text/markdown"],
 };
 
+/** By file extension first: browsers often send .docx/.xlsx as "application/octet-stream" or nothing. */
+const BY_EXT: Record<string, keyof typeof ACCEPTED> = {
+  pdf: "pdf",
+  docx: "docx",
+  xlsx: "sheet",
+  xlsm: "sheet",
+  xls: "sheet",
+  csv: "sheet",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  webp: "image",
+  gif: "image",
+  txt: "text",
+  md: "text",
+};
+
+export const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+
 export function kindOf(mime: string, name: string): keyof typeof ACCEPTED | null {
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".csv")) return "sheet";
-  if (lower.endsWith(".md") || lower.endsWith(".txt")) return "text";
+  const ext = name.toLowerCase().split(".").pop() ?? "";
+  if (BY_EXT[ext]) return BY_EXT[ext];
   for (const [k, list] of Object.entries(ACCEPTED)) if (list.includes(mime)) return k as keyof typeof ACCEPTED;
   return null;
 }
@@ -47,7 +65,7 @@ export async function extract(buf: Buffer, mime: string, name: string): Promise<
     case "sheet":
       return extractSheet(buf, name);
     case "image":
-      return describeImage(buf, mime);
+      return describeImage(buf, mime.startsWith("image/") ? mime : (IMAGE_MIME[name.toLowerCase().split(".").pop() ?? ""] ?? "image/png"));
     case "text": {
       const t = buf.toString("utf8");
       return { text: t, segments: [{ text: t, meta: {} }] };

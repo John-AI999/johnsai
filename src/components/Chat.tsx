@@ -240,7 +240,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
                   }`}
                 >
                   {f.name}
-                  {f.status !== "ready" && " — failed"}
+                  {f.status !== "ready" && ` — failed${f.error ? `: ${f.error}` : ""}`}
                   <button onClick={() => setFiles((c) => c.filter((x) => x !== f))} aria-label={`Remove ${f.name}`}>
                     ✕
                   </button>
@@ -260,7 +260,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               type="file"
               multiple
               hidden
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,image/*"
+              accept=".pdf,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,image/*"
               onChange={(e) => upload(e.target.files)}
             />
             <button

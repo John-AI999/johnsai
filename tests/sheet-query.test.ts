@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runSheetQuery } from "../src/lib/files/sheet-query";
 
 const rows = [
@@ -35,5 +35,18 @@ describe("runSheetQuery", () => {
   it("counts with no matches", () => {
     const r = runSheetQuery(rows, { filters: [{ column: "Store", op: "eq", value: "Delhi" }], aggregations: [{ column: "Suits", fn: "count" }] });
     expect(r.rows[0].count_Suits).toBe(0);
+  });
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/ai/models", () => ({ fastModel: () => null, MODEL_IDS: {} }));
+vi.mock("@/lib/ai/usage", () => ({ logUsage: async () => {} }));
+describe("kindOf", async () => {
+  const { kindOf } = await import("../src/lib/files/extract");
+  it("recognises files by extension even when the browser sends a generic type", () => {
+    expect(kindOf("application/octet-stream", "Notes.DOCX")).toBe("docx");
+    expect(kindOf("", "sales.xlsx")).toBe("sheet");
+    expect(kindOf("application/octet-stream", "photo.JPG")).toBe("image");
+    expect(kindOf("application/msword", "old.doc")).toBeNull();
   });
 });
