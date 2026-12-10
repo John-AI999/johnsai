@@ -37,7 +37,9 @@ const { values: args } = parseArgs({
   },
 });
 
-const MODEL = anthropic(process.env.MODEL_CLAUDE ?? "claude-sonnet-5-5");
+import type { LanguageModel } from "ai";
+// Extraction model: Claude by default; GPT if the Anthropic key is missing or rejected.
+let MODEL: LanguageModel = anthropic(process.env.MODEL_CLAUDE ?? "claude-sonnet-5-5");
 const EMBED = openai.embeddingModel(process.env.MODEL_EMBEDDING ?? "text-embedding-3-small");
 
 const Item = z.object({
@@ -132,8 +134,13 @@ async function checkKeys() {
     else if (r.status === 401) problems.push("OPENAI_API_KEY was rejected by OpenAI (invalid key). Create one at platform.openai.com → API keys.");
     else if (!r.ok) problems.push(`OpenAI answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
   }
-  if (problems.length) throw new Error(`API key check failed:\n- ${problems.join("\n- ")}`);
-  console.log("API keys OK (Anthropic, OpenAI).");
+  const anthropicBad = problems.find((p) => p.includes("ANTHROPIC") || p.includes("Anthropic"));
+  const openaiBad = problems.find((p) => p.includes("OPENAI") || p.includes("OpenAI"));
+  if (openaiBad) throw new Error(`API key check failed:\n- ${problems.join("\n- ")}`);
+  if (anthropicBad) {
+    MODEL = openai(process.env.MODEL_GPT ?? "gpt-6.2-sol");
+    console.warn(`Note: ${anthropicBad}\nUsing GPT for extraction instead.`);
+  } else console.log("API keys OK. Using Claude for extraction.");
 }
 
 async function main() {
