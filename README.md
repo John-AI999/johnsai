@@ -40,6 +40,48 @@ pnpm dev
 From your laptop: `ssh -L 3000:localhost:3000 ubuntu@<vm-ip>` then open http://localhost:3000.
 For John, put it behind HTTPS (Caddy is simplest: `ai.sesanova.com { reverse_proxy localhost:3000 }`) and keep it running with `pm2 start "pnpm start" --name johnsai`.
 
+## Phase 1b: CRM questions, Gmail, Calendar, Airtable, n8n
+
+Run `supabase/migrations/0004_actions_integrations_crm.sql` in the Supabase SQL Editor. It adds the approval, connection and workflow tables, plus a read-only role (`ai_reader`) for John's questions about orders. That role can't change data or read customer email, phone or address.
+
+Everything that sends or changes something shows an approval card in the chat and runs only when John presses **Send** / **Approve**.
+
+### Gmail and Google Calendar
+
+Google only accepts an HTTPS address with a domain name for sign-in, so use `https://<elastic-ip>.sslip.io` (or a real domain) as `APP_URL`, not the bare IP.
+
+1. [Google Cloud console](https://console.cloud.google.com) → new project "JohnsAI".
+2. **APIs & Services → Library**: enable **Gmail API** and **Google Calendar API**.
+3. **OAuth consent screen**: External; app name JohnsAI; add John's email as a test user; then **Publish app** (In production) so the sign-in doesn't expire every 7 days. John will see a "Google hasn't verified this app" screen once: *Advanced → Go to JohnsAI*.
+4. **Credentials → Create credentials → OAuth client ID → Web application**. Authorized redirect URI: `https://<your address>/api/oauth/google/callback` (Settings shows the exact value).
+5. Put the client id and secret in `.env.local` with `ENCRYPTION_KEY` (`openssl rand -hex 32`, never change it later) and `APP_TIMEZONE` (John's time zone, e.g. `Asia/Kolkata`).
+6. `pnpm build && pm2 restart johnsai`, then **Settings → Connect Google** while signed in as John.
+
+### Airtable
+
+[airtable.com/create/tokens](https://airtable.com/create/tokens) → token with scopes `data.records:read`, `data.records:write`, `schema.bases:read`, and access to John's bases → `AIRTABLE_TOKEN` in `.env.local`. Optional `AIRTABLE_BASES` limits which bases JohnsAI can see.
+
+### n8n
+
+```bash
+sudo apt -y install docker.io docker-compose-v2
+sudo usermod -aG docker ubuntu && newgrp docker
+N8N_HOST=n8n.<elastic-ip>.sslip.io docker compose -f deploy/n8n-compose.yml up -d
+```
+
+Add to `/etc/caddy/Caddyfile`, then `sudo systemctl reload caddy`:
+
+```
+n8n.<elastic-ip>.sslip.io {
+  reverse_proxy localhost:5678
+}
+```
+
+Open `https://n8n.<elastic-ip>.sslip.io` and create the n8n owner account.
+
+- **JohnsAI → n8n:** start a workflow with a *Webhook* node (POST), activate it, and add its production URL on **Settings → n8n workflows**. JohnsAI sends `{ "input": {...}, "source": "johnsai" }`. Set `N8N_WEBHOOK_SECRET` to have it sent as the `x-johnsai-secret` header, and check it in the workflow.
+- **n8n → JohnsAI:** an *HTTP Request* node to `POST <APP_URL>/api/v1/ask` with `Authorization: Bearer <JOHNSAI_API_KEY>` and `{ "question": "..." }`.
+
 ## Load John's knowledge
 
 ```bash
@@ -79,4 +121,4 @@ pnpm typecheck && pnpm test && pnpm build
 
 ## What P0 does not do yet
 
-Gmail, calendar, sending anything, Airtable writes, staff users, the Teach JohnsAI interview mode, image generation. The model never changes CRM data and never decides pass/fail on an order. The rule engine does.
+Staff users, the Teach JohnsAI interview mode, morning briefing and reminders, image generation. The model never changes CRM data and never decides pass/fail on an order. The rule engine does.

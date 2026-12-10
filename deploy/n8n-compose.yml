@@ -1,0 +1,21 @@
+# n8n next to JohnsAI on the same VM.
+#   docker compose -f deploy/n8n-compose.yml up -d
+# Put n8n behind Caddy (see README) and set N8N_HOST below to its address.
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"     # only reachable through Caddy
+    environment:
+      - N8N_HOST=${N8N_HOST}
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://${N8N_HOST}/
+      - GENERIC_TIMEZONE=${APP_TIMEZONE:-Asia/Kolkata}
+      - TZ=${APP_TIMEZONE:-Asia/Kolkata}
+      - N8N_SECURE_COOKIE=true
+      - N8N_RUNNERS_ENABLED=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+volumes:
+  n8n_data:

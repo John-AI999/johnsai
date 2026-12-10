@@ -58,8 +58,8 @@ export async function POST(req: Request) {
     model,
     instructions: (await systemInstructions()) + attached,
     messages: await convertToModelMessages(messages),
-    tools: toolsFor(decision.primary),
-    stopWhen: stepCountIs(8),
+    tools: toolsFor(decision.primary, id),
+    stopWhen: stepCountIs(12),
     onFinish: async ({ totalUsage }) => {
       await logUsage(answeredBy.provider, answeredBy.modelId, "chat", totalUsage.inputTokens ?? 0, totalUsage.outputTokens ?? 0);
     },

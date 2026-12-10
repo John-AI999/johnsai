@@ -5,6 +5,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import { VoiceButton } from "./VoiceButton";
+import { ActionCard } from "./ActionCard";
 
 type Mode = "auto" | "claude" | "gpt" | "grok";
 const MODES: { id: Mode; label: string }[] = [
@@ -22,6 +23,26 @@ const TOOL_LABEL: Record<string, string> = {
   query_spreadsheet: "Calculated from spreadsheet",
   check_order: "Ran order checker",
   propose_knowledge: "Saved a draft for approval",
+  find_customer: "Looked up customer",
+  get_order: "Opened order",
+  get_customer_contact: "Read contact details",
+  query_crm: "Queried orders",
+  gmail_search: "Searched Gmail",
+  gmail_read_thread: "Read email",
+  gmail_create_draft: "Saved Gmail draft",
+  gmail_send: "Prepared email",
+  calendar_list: "Checked calendar",
+  calendar_free_slots: "Found free time",
+  calendar_create_event: "Prepared event",
+  calendar_update_event: "Prepared change",
+  calendar_delete_event: "Prepared cancellation",
+  airtable_list_bases: "Listed Airtable bases",
+  airtable_get_schema: "Read Airtable tables",
+  airtable_query: "Read Airtable",
+  airtable_create_record: "Prepared Airtable record",
+  airtable_update_record: "Prepared Airtable change",
+  list_workflows: "Listed workflows",
+  run_workflow: "Workflow",
   web_search: "Searched the web",
   x_search: "Searched X",
 };
@@ -172,6 +193,10 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
                       </div>
                     )}
                     {text && <Markdown text={text} />}
+                    {tools.map((t, i) => {
+                      const out = (t as { output?: { pendingActionId?: string } }).output;
+                      return out?.pendingActionId ? <ActionCard key={`a${i}`} id={out.pendingActionId} /> : null;
+                    })}
                     {meta.model && (
                       <div className="mt-2 flex items-center gap-3 text-xs text-ink-3">
                         <span title={meta.fellBack ? "The first-choice model failed, so another answered" : undefined}>

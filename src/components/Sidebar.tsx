@@ -17,6 +17,7 @@ const NAV = [
   { href: "/profile", label: "Profile", hint: "Who John is" },
   { href: "/orders", label: "Order checker", hint: "Before the factory" },
   { href: "/files", label: "Files", hint: "Uploaded documents" },
+  { href: "/settings", label: "Settings", hint: "Gmail, Airtable, n8n" },
 ];
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {

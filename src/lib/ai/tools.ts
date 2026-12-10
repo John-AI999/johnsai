@@ -7,6 +7,7 @@ import { db } from "@/lib/db/supabase";
 import { embedText, toPgVector } from "./embeddings";
 import { describeSheet, runSheetQuery, type Row } from "@/lib/files/sheet-query";
 import { runChecksFor } from "@/lib/orders/run";
+import { airtableTools, crmTools, googleTools, workflowTools } from "./tools-more";
 
 const CATEGORIES = [
   "business", "role", "decision", "tailoring", "operations",
@@ -164,8 +165,14 @@ export function chatTools() {
  * so questions about news, prices or weather get current answers.
  * (If Grok fails and another model answers, fallback.ts drops these.)
  */
-export function toolsFor(provider: Provider) {
-  const base = chatTools();
+export function toolsFor(provider: Provider, conversationId?: string) {
+  const base = {
+    ...chatTools(),
+    ...crmTools(),
+    ...googleTools(conversationId),
+    ...airtableTools(conversationId),
+    ...workflowTools(conversationId),
+  };
   if (provider !== "grok") return base;
   return { ...base, web_search: xai.tools.webSearch(), x_search: xai.tools.xSearch() };
 }
