@@ -22,7 +22,7 @@ In the Supabase dashboard of the CRM project:
 
 1. **SQL Editor** → paste and run `supabase/migrations/0001_johnsai_p0.sql`. It only adds `ai_*` tables, two search functions and a private `ai-files` storage bucket. It does not touch CRM tables.
 2. **Authentication → URL Configuration**: set *Site URL* to the app address (e.g. `https://ai.sesanova.com`, or `http://localhost:3000` while testing) and add `<that address>/auth/callback` to *Redirect URLs*.
-3. **Authentication → Providers → Email**: enabled (magic link). Only emails in `ALLOWED_EMAILS` can get in.
+3. **Authentication → Users → Add user → Create new user**: add John (and yourself) with a password and tick *Auto Confirm User*. Sign in with email + password; the email-link option is a fallback (Supabase's built-in email service only sends a few emails per hour). Only emails in `ALLOWED_EMAILS` can get in.
 4. Run `supabase/migrations/0002_orders_view.sql` too. It creates one read-only view over `orders`, `order_items`, `item_measurements`, `customers` and `garment_types` for the order checker. Set `ORDERS_SOURCE=sample` instead if you want to try the checker on demo orders first.
 
 ### 4. Fill `.env.local`

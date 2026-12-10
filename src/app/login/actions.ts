@@ -21,6 +21,18 @@ export async function sendLink(_prev: { message: string } | null, form: FormData
   return reply;
 }
 
+/** Email + password sign-in. No email is sent, so it is not affected by email rate limits. */
+export async function signInWithPassword(_prev: { message: string } | null, form: FormData) {
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const fail = { message: "Email or password is incorrect." };
+  if (!email || !password || !env.allowedEmails().includes(email)) return fail;
+  const supabase = await authClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return fail;
+  redirect("/");
+}
+
 export async function signOut() {
   const supabase = await authClient();
   await supabase.auth.signOut();
