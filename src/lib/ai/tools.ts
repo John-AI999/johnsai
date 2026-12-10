@@ -1,5 +1,7 @@
 import "server-only";
 import { tool } from "ai";
+import { xai } from "@ai-sdk/xai";
+import type { Provider } from "./models";
 import { z } from "zod";
 import { db } from "@/lib/db/supabase";
 import { embedText, toPgVector } from "./embeddings";
@@ -155,4 +157,15 @@ export function chatTools() {
       },
     }),
   };
+}
+
+/**
+ * Grok gets xAI's built-in live web and X search on top of the shared tools,
+ * so questions about news, prices or weather get current answers.
+ * (If Grok fails and another model answers, fallback.ts drops these.)
+ */
+export function toolsFor(provider: Provider) {
+  const base = chatTools();
+  if (provider !== "grok") return base;
+  return { ...base, web_search: xai.tools.webSearch(), x_search: xai.tools.xSearch() };
 }

@@ -14,14 +14,23 @@ export async function ensureConversation(id: string, userEmail: string, firstTex
 }
 
 export async function saveMessages(conversationId: string, messages: UIMessage[], modelUsed?: string) {
+  // position = place in the conversation, so reloading always shows the same order.
   const rows = messages
-    .filter((m) => m.role === "user" || m.role === "assistant")
-    .map((m, i, arr) => ({
+    .map((m, position) => ({ m, position }))
+    .filter(({ m }) => m.id && (m.role === "user" || m.role === "assistant"))
+    .map(({ m, position }, i, arr) => ({
       id: m.id,
       conversation_id: conversationId,
       role: m.role,
       parts: m.parts,
-      model_used: m.role === "assistant" && i === arr.length - 1 ? (modelUsed ?? null) : undefined,
+      position,
+      // Keep each reply's own model badge; the newest reply gets the model that just answered.
+      model_used:
+        m.role !== "assistant"
+          ? null
+          : i === arr.length - 1
+            ? (modelUsed ?? null)
+            : ((m.metadata as { model?: string } | undefined)?.model ?? null),
     }));
   if (!rows.length) return;
   const { error } = await db().from("ai_messages").upsert(rows, { onConflict: "id" });
@@ -33,6 +42,7 @@ export async function loadMessages(conversationId: string): Promise<UIMessage[]>
     .from("ai_messages")
     .select("id, role, parts, model_used")
     .eq("conversation_id", conversationId)
+    .order("position", { ascending: true, nullsFirst: true })
     .order("created_at", { ascending: true });
   return (data ?? []).map((r) => ({
     id: r.id,

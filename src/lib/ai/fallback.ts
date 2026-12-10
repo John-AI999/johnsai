@@ -28,7 +28,9 @@ export function withFallback(primary: Provider, fallbacks: Provider[]) {
         for (const p of fallbacks) {
           try {
             const m = chatModel(p) as LanguageModelV4;
-            const res = await m.doStream(params);
+            // xAI's built-in search tools only run on Grok; drop them for other providers.
+            const tools = params.tools?.filter((t) => p === "grok" || !(t.type === "provider" && t.id.startsWith("xai.")));
+            const res = await m.doStream({ ...params, tools });
             answeredBy.provider = p;
             answeredBy.modelId = modelIdFor(p);
             answeredBy.fellBack = true;

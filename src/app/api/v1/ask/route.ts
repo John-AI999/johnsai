@@ -3,7 +3,7 @@ import { z } from "zod";
 import { guarded } from "@/lib/api";
 import { route } from "@/lib/ai/router";
 import { withFallback } from "@/lib/ai/fallback";
-import { chatTools } from "@/lib/ai/tools";
+import { toolsFor } from "@/lib/ai/tools";
 import { systemInstructions } from "@/lib/ai/prompt";
 import { logUsage } from "@/lib/ai/usage";
 
@@ -29,7 +29,7 @@ export const POST = guarded(async (req) => {
     model,
     instructions: await systemInstructions(),
     prompt: parsed.data.question,
-    tools: chatTools(),
+    tools: toolsFor(decision.primary),
     stopWhen: stepCountIs(8),
   });
   await logUsage(answeredBy.provider, answeredBy.modelId, "api-ask", totalUsage.inputTokens ?? 0, totalUsage.outputTokens ?? 0);

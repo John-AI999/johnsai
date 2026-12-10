@@ -1,5 +1,6 @@
 import {
   convertToModelMessages,
+  createIdGenerator,
   createUIMessageStreamResponse,
   stepCountIs,
   streamText,
@@ -10,7 +11,7 @@ import { z } from "zod";
 import { AuthError, requireUser, unauthorized } from "@/lib/auth";
 import { route } from "@/lib/ai/router";
 import { withFallback } from "@/lib/ai/fallback";
-import { chatTools } from "@/lib/ai/tools";
+import { toolsFor } from "@/lib/ai/tools";
 import { systemInstructions } from "@/lib/ai/prompt";
 import { logUsage } from "@/lib/ai/usage";
 import { ensureConversation, saveMessages } from "@/lib/db/chats";
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     model,
     instructions: (await systemInstructions()) + attached,
     messages: await convertToModelMessages(messages),
-    tools: chatTools(),
+    tools: toolsFor(decision.primary),
     stopWhen: stepCountIs(8),
     onFinish: async ({ totalUsage }) => {
       await logUsage(answeredBy.provider, answeredBy.modelId, "chat", totalUsage.inputTokens ?? 0, totalUsage.outputTokens ?? 0);
@@ -68,6 +69,8 @@ export async function POST(req: Request) {
     stream: toUIMessageStream({
       stream: result.stream,
       originalMessages: messages,
+      // Every assistant reply gets its own id, so saved chats keep their order.
+      generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
       messageMetadata: ({ part }) => {
         if (part.type === "finish")
           return {

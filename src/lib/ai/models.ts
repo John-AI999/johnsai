@@ -33,7 +33,7 @@ export function chatModel(p: Provider): LanguageModel {
     case "gpt":
       return openai(MODEL_IDS.gpt);
     case "grok":
-      return xai(MODEL_IDS.grok);
+      return xai.responses(MODEL_IDS.grok);
   }
 }
 

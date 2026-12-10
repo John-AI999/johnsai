@@ -22,6 +22,8 @@ const TOOL_LABEL: Record<string, string> = {
   query_spreadsheet: "Calculated from spreadsheet",
   check_order: "Ran order checker",
   propose_knowledge: "Saved a draft for approval",
+  web_search: "Searched the web",
+  x_search: "Searched X",
 };
 
 interface Meta {
