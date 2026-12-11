@@ -93,6 +93,14 @@ Authorization: Bearer <JOHNSAI_API_KEY>
   "priority": "low|normal|urgent", "data": { "thread_id": "...", "from": "...", "subject": "..." } }
 ```
 
+### Phone and browser alerts
+
+1. On the VM: `npx web-push generate-vapid-keys`, and put the two keys in `.env.local` as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Generate them once; changing them later disconnects every device.
+2. `pnpm build && pm2 restart johnsai`.
+3. On each device, open **Notifications → Turn on phone alerts**. A test alert arrives. On iPhone, first add JohnsAI to the Home Screen (Share → Add to Home Screen) and open it from there.
+
+Urgent notifications are pushed. Set `PUSH_ALL_NOTIFICATIONS=true` to push everything. Tapping an alert opens the Notifications page.
+
 ## Load John's knowledge
 
 ```bash

@@ -1,6 +1,5 @@
 import { guarded } from "@/lib/api";
 import { notify, NotifyInput } from "@/lib/notifications";
-import "@/lib/push"; // registers the push sender
 
 /**
  * For n8n and other automations:

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/Shell";
 import { Markdown } from "@/components/Markdown";
+import { PushToggle } from "@/components/PushToggle";
 
 interface Note {
   id: string;
@@ -81,6 +82,7 @@ export default function NotificationsPage() {
   return (
     <div>
       <PageHeader title="Notifications" subtitle="New emails, digests and updates from your automations. Open any item in chat to reply or give instructions.">
+        <PushToggle />
         <label className="flex items-center gap-2 text-sm text-ink-2">
           <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
           Unread only

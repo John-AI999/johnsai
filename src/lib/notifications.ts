@@ -13,20 +13,16 @@ export const NotifyInput = z.object({
 });
 export type NotifyInput = z.infer<typeof NotifyInput>;
 
-type Pusher = (n: { id: string; title: string; summary: string; priority: string }) => Promise<void>;
-let pusher: Pusher | null = null;
-/** Set by the push module so notify() can send phone/browser alerts without a circular import. */
-export function setPusher(p: Pusher) {
-  pusher = p;
-}
-
 /** Saves a notification for John's inbox; urgent ones are also pushed to his devices. */
 export async function notify(input: NotifyInput) {
   const { data, error } = await db().from("ai_notifications").insert(input).select("id, title, summary, priority").single();
   if (error) throw new Error(error.message);
-  const pushAll = process.env.PUSH_ALL_NOTIFICATIONS === "true";
-  if (pusher && (input.priority === "urgent" || pushAll)) {
-    await pusher(data).catch((e) => console.error("push failed", e instanceof Error ? e.message : e));
+  // Urgent items (or all, if PUSH_ALL_NOTIFICATIONS=true) also go to John's phone/browser.
+  if (input.priority === "urgent" || process.env.PUSH_ALL_NOTIFICATIONS === "true") {
+    const { sendPush } = await import("@/lib/push");
+    await sendPush({ title: data.title, body: data.summary, url: "/notifications", tag: data.id }).catch((e) =>
+      console.error("push failed", e instanceof Error ? e.message : e),
+    );
   }
   return data.id as string;
 }
