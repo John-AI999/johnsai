@@ -13,6 +13,7 @@ interface Conv {
 }
 
 const NAV = [
+  { href: "/notifications", label: "Notifications", hint: "Emails & updates" },
   { href: "/knowledge", label: "Knowledge", hint: "Review & approve" },
   { href: "/profile", label: "Profile", hint: "Who John is" },
   { href: "/orders", label: "Order checker", hint: "Before the factory" },
@@ -25,6 +26,23 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const router = useRouter();
   const [convs, setConvs] = useState<Conv[]>([]);
   const [q, setQ] = useState("");
+  const [unread, setUnread] = useState(0);
+
+  // Unread notifications badge: checked every minute and whenever the inbox changes.
+  useEffect(() => {
+    const check = () =>
+      fetch("/api/notifications?count=1")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => j && setUnread(j.unread))
+        .catch(() => {});
+    check();
+    const t = setInterval(check, 60_000);
+    window.addEventListener("johnsai:notifications-changed", check);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("johnsai:notifications-changed", check);
+    };
+  }, [pathname]);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/conversations");
@@ -102,7 +120,13 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               }`}
             >
               {n.label}
-              <span className="ml-2 text-xs text-ink-3">{n.hint}</span>
+              {n.href === "/notifications" && unread > 0 ? (
+                <span className="ml-2 rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-accent-ink" aria-label={`${unread} unread`}>
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              ) : (
+                <span className="ml-2 text-xs text-ink-3">{n.hint}</span>
+              )}
             </Link>
           ))}
         </nav>

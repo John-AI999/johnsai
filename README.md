@@ -82,6 +82,17 @@ Open `https://n8n.<elastic-ip>.sslip.io` and create the n8n owner account.
 - **JohnsAI → n8n:** start a workflow with a *Webhook* node (POST), activate it, and add its production URL on **Settings → n8n workflows**. JohnsAI sends `{ "input": {...}, "source": "johnsai" }`. Set `N8N_WEBHOOK_SECRET` to have it sent as the `x-johnsai-secret` header, and check it in the workflow.
 - **n8n → JohnsAI:** an *HTTP Request* node to `POST <APP_URL>/api/v1/ask` with `Authorization: Bearer <JOHNSAI_API_KEY>` and `{ "question": "..." }`.
 
+## Notifications
+
+Run `supabase/migrations/0005_notifications_email.sql`. The **Notifications** page lists everything automations send in, with an unread count in the menu. n8n (or anything with the API key) adds one with:
+
+```
+POST <APP_URL>/api/v1/notify
+Authorization: Bearer <JOHNSAI_API_KEY>
+{ "title": "...", "summary": "...", "kind": "email|digest|info|alert", "category": "Orders",
+  "priority": "low|normal|urgent", "data": { "thread_id": "...", "from": "...", "subject": "..." } }
+```
+
 ## Load John's knowledge
 
 ```bash
