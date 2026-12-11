@@ -101,6 +101,22 @@ Authorization: Bearer <JOHNSAI_API_KEY>
 
 Urgent notifications are pushed. Set `PUSH_ALL_NOTIFICATIONS=true` to push everything. Tapping an alert opens the Notifications page.
 
+### Email: sorting, alerts and digests
+
+JohnsAI reads new inbox mail with its own Gmail connection (Settings → Connect Google), sorts it into a category (`EMAIL_CATEGORIES`), labels it `JohnsAI/<Category>` in Gmail, and adds a notification when an email is urgent or needs John's reply. It never sends anything on its own. Replies go through the approval card in chat.
+
+Import the ready-made workflows into n8n (**Workflows → ⋯ → Import from File**) from `deploy/n8n/`:
+
+| File | What it does |
+|---|---|
+| `johnsai-sort-new-email.json` | Every 5 minutes: `POST /api/v1/email/check-new` sorts every inbox email JohnsAI hasn't seen yet. No Gmail login needed in n8n. |
+| `johnsai-email-digest.json` | 9:00 and 17:00: `POST /api/v1/email/digest` puts a digest of the last 12 hours in John's inbox. |
+| `johnsai-sort-new-email-gmail-trigger.json` | Optional alternative: n8n's own Gmail Trigger sends each new email to `POST /api/v1/email/triage`. Needs a Gmail credential in n8n. |
+
+In each workflow, open the HTTP node, replace `YOUR-APP-ADDRESS` with JohnsAI's address and `PASTE_JOHNSAI_API_KEY` with `JOHNSAI_API_KEY`, then save, test once and activate.
+
+John sees results under **Notifications**. **Reply / instruct** opens the email in a chat ("tell them it ships Friday"), JohnsAI reads the thread and prepares the reply as an approval card. In any chat he can also ask "what came in today?" or "label these as Factory".
+
 ## Load John's knowledge
 
 ```bash

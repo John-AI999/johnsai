@@ -1,0 +1,95 @@
+{
+  "name": "JohnsAI \u2013 sort new email (Gmail trigger)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": true,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {}
+      },
+      "id": "c135ed6b-add1-490e-b6bc-e936df58edd8",
+      "name": "New Gmail email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-APP-ADDRESS/api/v1/email/triage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PASTE_JOHNSAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"message_id\": \"{{ $json.id }}\" }",
+        "options": {
+          "timeout": 280000
+        }
+      },
+      "id": "99baa68e-0c63-4bb9-9e0a-0c3f35caedd9",
+      "name": "Sort it in JohnsAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Alternative to the timer version\nUse this only if you want n8n to watch Gmail itself. It needs a Gmail credential in n8n (same Google Cloud OAuth client, redirect URL `https://n8n.<ip>.sslip.io/rest/oauth2-credential/callback`).\nThen set the HTTP node's address and API key as in the other workflows.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "4181f414-59c5-4c94-a806-7783cbc5acee",
+      "name": "How to set up",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "New Gmail email": {
+      "main": [
+        [
+          {
+            "node": "Sort it in JohnsAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

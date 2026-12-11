@@ -1,0 +1,87 @@
+{
+  "name": "JohnsAI \u2013 email digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9,17 * * *"
+            }
+          ]
+        }
+      },
+      "id": "ec99aacf-2699-4fee-9eb8-955ef5d56592",
+      "name": "9:00 and 17:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-APP-ADDRESS/api/v1/email/digest",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PASTE_JOHNSAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"hours\": 12 }",
+        "options": {
+          "timeout": 280000
+        }
+      },
+      "id": "240e1468-8e7d-4028-a721-35f2d1793aaa",
+      "name": "Send digest to JohnsAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Set up\n1. In the HTTP node, replace `YOUR-APP-ADDRESS` with JohnsAI's address (e.g. `13.200.10.5.sslip.io`).\n2. Replace `PASTE_JOHNSAI_API_KEY` with JOHNSAI_API_KEY from .env.local.\n3. Gmail must be connected in JohnsAI \u2192 Settings.\n4. Save, test once, then Publish/Activate.\n\nTimes use n8n's time zone (GENERIC_TIMEZONE). Change the cron to suit John.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "942c6b48-89b4-48e3-80fc-2598fffe7629",
+      "name": "How to set up",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "9:00 and 17:00": {
+      "main": [
+        [
+          {
+            "node": "Send digest to JohnsAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

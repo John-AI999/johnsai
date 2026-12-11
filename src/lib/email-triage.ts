@@ -219,3 +219,26 @@ export async function recentEmails(hours = 24) {
     .limit(100);
   return data ?? [];
 }
+
+/**
+ * Finds inbox emails JohnsAI hasn't sorted yet (using its own Gmail connection) and triages each.
+ * Lets n8n run on a simple timer without needing its own Gmail login.
+ */
+export async function checkNewEmails(opts: { query?: string; max?: number } = {}) {
+  const query = opts.query ?? process.env.EMAIL_CHECK_QUERY ?? "in:inbox newer_than:2d -from:me";
+  const found = await google.gmailSearch(query, Math.min(opts.max ?? 20, 30));
+  if (!found.length) return { checked: 0, new: 0, results: [] };
+  const { data: seen } = await db().from("ai_email_log").select("message_id").in("message_id", found.map((f) => f.id));
+  const seenIds = new Set((seen ?? []).map((s) => s.message_id));
+  const fresh = found.filter((f) => !seenIds.has(f.id));
+  const results = [];
+  for (const f of fresh) {
+    try {
+      const r = await triageEmail({ message_id: f.id });
+      results.push({ subject: f.subject, category: r.category, priority: r.priority, notified: r.notified });
+    } catch (e) {
+      results.push({ subject: f.subject, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { checked: found.length, new: fresh.length, results };
+}

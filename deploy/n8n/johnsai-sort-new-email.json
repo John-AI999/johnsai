@@ -1,0 +1,87 @@
+{
+  "name": "JohnsAI \u2013 sort new email",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "0261e96c-a3ba-4a1c-a1df-2935109cf334",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-APP-ADDRESS/api/v1/email/check-new",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PASTE_JOHNSAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 280000
+        }
+      },
+      "id": "243c358a-5099-4502-b27b-d9aa69c2a3ee",
+      "name": "Sort new email in JohnsAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Set up\n1. In the HTTP node, replace `YOUR-APP-ADDRESS` with JohnsAI's address (e.g. `13.200.10.5.sslip.io`).\n2. Replace `PASTE_JOHNSAI_API_KEY` with JOHNSAI_API_KEY from .env.local.\n3. Gmail must be connected in JohnsAI \u2192 Settings.\n4. Save, test once, then Publish/Activate.\n\nJohnsAI reads new inbox mail with its own Gmail connection, labels it `JohnsAI/<Category>` and notifies John about urgent mail or mail that needs a reply. It never sends anything.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "c1ccf30c-bd72-4d75-a434-ed918d3921f6",
+      "name": "How to set up",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Sort new email in JohnsAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}
