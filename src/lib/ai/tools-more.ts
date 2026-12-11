@@ -6,6 +6,7 @@ import { proposeAction } from "@/lib/actions";
 import * as google from "@/lib/integrations/google";
 import * as airtable from "@/lib/integrations/airtable";
 import { getWorkflow, listWorkflows, runWorkflow } from "@/lib/integrations/n8n";
+import { recentEmails } from "@/lib/email-triage";
 
 /** Turns integration errors into a plain message the model can relay. */
 async function safe<T>(fn: () => Promise<T>): Promise<T | { error: string }> {
@@ -76,6 +77,27 @@ export function googleTools(conversationId?: string) {
         reply_to_thread_id: z.string().optional(),
       }),
       execute: (e) => safe(() => google.gmailCreateDraft(e)),
+    }),
+    gmail_list_labels: tool({
+      description: "List John's Gmail labels.",
+      inputSchema: z.object({}),
+      execute: () => safe(() => google.gmailListLabels()),
+    }),
+    gmail_label: tool({
+      description:
+        "Organise email threads: add or remove labels (created if missing, e.g. 'JohnsAI/Factory'), mark read by removing 'UNREAD', archive by removing 'INBOX', star with 'STARRED'. Reversible, so no approval is needed. Never deletes or marks spam.",
+      inputSchema: z.object({
+        thread_ids: z.array(z.string()).min(1).max(50),
+        add: z.array(z.string()).optional(),
+        remove: z.array(z.string()).optional(),
+      }),
+      execute: ({ thread_ids, add, remove }) => safe(() => google.gmailLabelThreads(thread_ids, add ?? [], remove ?? [])),
+    }),
+    recent_emails: tool({
+      description:
+        "Emails that came in recently, already sorted by JohnsAI: category, priority, summary, needs-reply and suggested action. Use for 'what came in today?' or 'what needs my reply?'.",
+      inputSchema: z.object({ hours: z.number().int().min(1).max(168).optional() }),
+      execute: ({ hours }) => safe(() => recentEmails(hours ?? 24)),
     }),
     gmail_send: tool({
       description:

@@ -21,7 +21,7 @@ Private AI assistant for John Sachdeva (John Tailor, Sesanova). Single user. Nex
 - Server secrets only in server code (`import "server-only"`). The browser never queries Supabase directly; `ai_*` tables have RLS on and no policies.
 - CRM tables (customers, orders, item_measurements, …) are READ-ONLY for JohnsAI. Never write to them.
 - CRM reads go through `src/lib/crm.ts`. Customer names may be shown to the model (John asked for lookups by name); email, phone and address only via `get_customer_contact`. `query_crm` runs as the `ai_reader` role, which cannot read contact columns or `ai_*` tables.
-- Anything that sends or changes something outside JohnsAI (email, calendar, Airtable, n8n) must go through `proposeAction()` in `src/lib/actions.ts` and run only from the approve route. Gmail drafts are the one direct write.
+- Anything that sends or changes something outside JohnsAI (email, calendar, Airtable, n8n) must go through `proposeAction()` in `src/lib/actions.ts` and run only from the approve route. Direct writes allowed without approval: Gmail drafts and Gmail labels/read/archive (reversible). Never trash or mark spam.
 - Pass/fail in the order checker comes from `checker.ts` only. The model explains; it never overrides.
 - Only `approved` knowledge is used in answers. Anything the AI learns is saved as `draft`.
 - UI: no green (John's preference). Use the tokens in `globals.css`.

@@ -190,6 +190,61 @@ export async function gmailThread(threadId: string) {
   };
 }
 
+/** One message in full: who, what, when, and the plain text. */
+export async function gmailGetMessage(messageId: string) {
+  const m = await g<GMessage>(`${GM}/messages/${messageId}?format=full`);
+  return {
+    message_id: m.id,
+    thread_id: m.threadId,
+    from: header(m, "From"),
+    to: header(m, "To"),
+    subject: header(m, "Subject"),
+    date: header(m, "Date"),
+    received_at: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : null,
+    labels: m.labelIds ?? [],
+    text: bodyText(m.payload).slice(0, 12000),
+  };
+}
+
+interface GLabel {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export async function gmailListLabels() {
+  const r = await g<{ labels: GLabel[] }>(`${GM}/labels`);
+  return r.labels.map((l) => ({ id: l.id, name: l.name, system: l.type === "system" }));
+}
+
+/** Label id for a name, creating the label if it doesn't exist (e.g. "JohnsAI/Orders"). */
+export async function gmailEnsureLabel(name: string): Promise<string> {
+  const labels = await gmailListLabels();
+  const found = labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+  if (found) return found.id;
+  const created = await g<GLabel>(`${GM}/labels`, {
+    method: "POST",
+    body: JSON.stringify({ name, labelListVisibility: "labelShow", messageListVisibility: "show" }),
+  });
+  return created.id;
+}
+
+/** Add or remove labels on whole threads. "UNREAD", "INBOX", "STARRED", "IMPORTANT" are Gmail's built-in labels. */
+export async function gmailLabelThreads(threadIds: string[], add: string[] = [], remove: string[] = []) {
+  const builtIn = new Set(["UNREAD", "INBOX", "STARRED", "IMPORTANT", "SPAM", "TRASH"]);
+  const toId = async (n: string) => (builtIn.has(n.toUpperCase()) ? n.toUpperCase() : gmailEnsureLabel(n));
+  const addIds = await Promise.all(add.map(toId));
+  const labels = remove.length ? await gmailListLabels() : [];
+  const removeIds = remove
+    .map((n) => (builtIn.has(n.toUpperCase()) ? n.toUpperCase() : labels.find((l) => l.name.toLowerCase() === n.toLowerCase())?.id))
+    .filter((x): x is string => Boolean(x));
+  if (addIds.includes("TRASH") || addIds.includes("SPAM")) throw new Error("Moving mail to Trash or Spam isn't allowed from JohnsAI.");
+  for (const id of threadIds) {
+    await g(`${GM}/threads/${id}/modify`, { method: "POST", body: JSON.stringify({ addLabelIds: addIds, removeLabelIds: removeIds }) });
+  }
+  return { threads: threadIds.length, added: add, removed: remove };
+}
+
 export interface EmailDraft {
   to: string;
   cc?: string;
