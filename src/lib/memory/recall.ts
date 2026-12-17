@@ -49,5 +49,5 @@ export async function recall(query: string, count = 8): Promise<Recalled> {
 export function memoryInstructions(r: Recalled): string {
   if (!r.block)
     return `\n\nRelevant memory: nothing in John's approved memory matches this message. If the answer depends on John's own rules, preferences or decisions, say you don't have that yet and ask him; do not guess.`;
-  return `\n\nRelevant memory (approved by John; current versions only; cite as [K1] etc.):\n${r.block}`;
+  return `\n\nRelevant memory (what John has taught; current versions only; cite as [K1] etc.):\n${r.block}`;
 }

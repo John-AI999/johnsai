@@ -10,6 +10,7 @@ import { runChecksFor } from "@/lib/orders/run";
 import { airtableTools, crmTools, googleTools, workflowTools } from "./tools-more";
 import { CATEGORIES, createItem } from "@/lib/knowledge";
 import { sourceLine, type MemoryItem } from "@/lib/memory/text";
+import { autoApprove } from "@/lib/memory/learn";
 
 async function loadSheets(fileId: string): Promise<{ name: string; sheets: Record<string, Row[]> }> {
   const { data, error } = await db().from("ai_files").select("name, sheets").eq("id", fileId).single();
@@ -150,8 +151,8 @@ export function chatTools(conversationId?: string) {
 
     propose_knowledge: tool({
       description:
-        "When John states a rule, convention, preference or decision worth remembering, save it as a DRAFT for his approval. " +
-        "Use his own words in 'quote'. (JohnsAI also learns from every chat automatically; use this when John asks you to remember something.)",
+        "Save something to John's memory when he explicitly asks you to remember it. Use his own words in 'quote'. " +
+        "(JohnsAI also learns from every chat automatically after the reply; don't call this otherwise.)",
       inputSchema: z.object({
         category: z.enum(CATEGORIES),
         title: z.string().max(120),
@@ -160,9 +161,15 @@ export function chatTools(conversationId?: string) {
       }),
       execute: async (item) => {
         try {
-          const id = await createItem({ ...item, source: "interview", confidence: "normal", status: "draft" });
+          const status = (await autoApprove()) ? "approved" : "draft";
+          const id = await createItem({ ...item, source: "interview", confidence: "normal", status });
           if (conversationId) await db().from("ai_knowledge_items").update({ conversation_id: conversationId, source_at: new Date().toISOString() }).eq("id", id);
-          return { saved: true, id, status: "draft", note: "Tell John it is waiting for his approval (shown under this reply and on the Knowledge page)." };
+          return {
+            saved: true,
+            id,
+            status,
+            note: status === "approved" ? "Saved to memory and used from now on." : "Saved as a draft; John approves it on the Knowledge page.",
+          };
         } catch (e) {
           return { error: e instanceof Error ? e.message : String(e) };
         }

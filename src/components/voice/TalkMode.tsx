@@ -132,6 +132,13 @@ export function TalkMode({
     }
   }, [failed, go]);
 
+  // Esc also leaves voice mode (keyboard users).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onExit();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onExit]);
+
   // Keep the phone screen on while talking; pause if John switches apps.
   useEffect(() => {
     let lock: { release(): Promise<void> } | null = null;
@@ -158,7 +165,7 @@ export function TalkMode({
     } else if (phase === "paused") startListening();
   }
 
-  const ring = phase === "listening" ? 1 + level * 0.6 : 1;
+  const ring = phase === "listening" ? 1 + level * 0.3 : 1;
 
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-rule bg-card px-4 py-5 shadow-sm">
@@ -197,8 +204,8 @@ export function TalkMode({
             Stop reply
           </button>
         )}
-        <button type="button" onClick={onExit} className="rounded-full border border-rule px-3 py-1 text-sm text-ink-2 hover:text-ink">
-          Type instead
+        <button type="button" onClick={onExit} className="flex items-center gap-1.5 rounded-full border border-rule px-3 py-1 text-sm text-ink hover:border-accent">
+          <span aria-hidden>✕</span> End voice chat
         </button>
       </div>
     </div>

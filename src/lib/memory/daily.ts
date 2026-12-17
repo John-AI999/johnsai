@@ -195,12 +195,18 @@ export async function dailyCycle() {
   await step("tests", () => recallTests());
 
   const { count: drafts } = await db().from("ai_knowledge_items").select("id", { count: "exact", head: true }).eq("status", "draft");
+  const { count: learned } = await db()
+    .from("ai_knowledge_items")
+    .select("id", { count: "exact", head: true })
+    .in("source", ["conversation", "correction", "clarification", "interview"])
+    .gte("created_at", new Date(Date.now() - 864e5).toISOString());
   const { count: open } = await db().from("ai_clarifications").select("id", { count: "exact", head: true }).eq("status", "open");
   const t = stats.tests as { tested: number; failed: number } | undefined;
-  stats.waiting = { drafts: drafts ?? 0, questions: open ?? 0 };
+  stats.waiting = { drafts: drafts ?? 0, questions: open ?? 0, learnedLastDay: learned ?? 0 };
 
   const lines = [
-    drafts ? `${drafts} new thing${drafts === 1 ? "" : "s"} learned, waiting for your approval` : null,
+    learned ? `${learned} new thing${learned === 1 ? "" : "s"} learned in the last day` : null,
+    drafts ? `${drafts} waiting for your approval` : null,
     open ? `${open} question${open === 1 ? "" : "s"} to fill gaps or settle conflicts` : null,
     t?.tested ? `${t.tested} recall test${t.tested === 1 ? "" : "s"}: ${t.tested - t.failed} passed${t.failed ? `, ${t.failed} failed` : ""}` : null,
   ].filter(Boolean);

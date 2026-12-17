@@ -121,7 +121,7 @@ John sees results under **Notifications**. **Reply / instruct** opens the email 
 
 1. Run `supabase/migrations/0006_settings.sql` in the Supabase SQL Editor (Settings lists it if missing).
 2. Nothing else to configure: voice uses the existing `OPENAI_API_KEY` (transcription `MODEL_TRANSCRIBE`, speech `MODEL_TTS`, default `gpt-4o-mini-tts`).
-3. In the chat, tap the **wave button** next to the microphone. JohnsAI listens, stops when John pauses, answers out loud while the reply is still being written, then listens again. Tap the circle to interrupt; **Type instead** leaves voice mode.
+3. In the chat, tap the **wave button** next to the microphone. JohnsAI listens, stops when John pauses, answers out loud while the reply is still being written, then listens again. Tap the circle to interrupt; **✕ End voice chat** (or Esc) goes back to typing.
 4. **Settings → Voice**: voice, speed, how long a pause ends John's turn, and whether every reply is read aloud. Saved on the server, so iPhone and laptop match. Every reply also has a **Listen** button.
 
 The site must be on HTTPS (it is, via Caddy) or browsers block the microphone. On iPhone, allow the microphone when Safari asks; the screen stays on while talking.
@@ -153,7 +153,7 @@ select created_at, message, stage, online, visibility from ai_client_errors orde
 How it works:
 - **Capture**: every message is saved with its time and conversation id, whichever model answered.
 - **Learn**: after each reply, JohnsAI reads what is new and pulls out what John taught (rules, preferences, decisions, instructions, corrections, feedback, reasoning). It compares each item with existing memory: repeats are skipped, changes are marked "Replaces …", conflicts are flagged.
-- **Approve**: nothing learned is used until John approves it, either under the reply ("Learned from this chat") or in Knowledge → To approve. Approving a change moves the old version to Outdated, with full version history.
+- **Saved straight away**: what it learns is used from the next message on and shown under the reply ("Learned from this chat") with **Undo**. A change replaces the old version, which moves to Knowledge → Outdated (full version history; Undo restores it). To review before use instead, untick Settings → Memory → "Use what it learns straight away".
 - **Recall**: before every answer, the most relevant approved items are looked up and given to Claude, GPT or Grok with their source, so all three share one memory. Replies show "From memory" chips; JohnsAI says where a rule came from, and says so when it has nothing.
 - **Correct**: the Correct button under any reply saves John's correction as a draft that replaces the wrong item once approved.
 - **Daily review** (n8n): learns from any chat it missed, finds contradictions and gaps (as questions in Knowledge → Questions & tests), runs recall tests on new scenarios, and sends a "Memory review" notification.

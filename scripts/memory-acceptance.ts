@@ -124,7 +124,7 @@ async function learned(conv: string, want: number, timeoutMs = 90000): Promise<L
   await api("/api/memory/learn", { method: "POST", body: JSON.stringify({ conversationId: conv }) }).catch(() => {});
   for (;;) {
     const j = await api<{ items: Learned[] }>(`/api/memory/learned?conversation=${conv}`);
-    const drafts = j.items.filter((i) => i.status === "draft");
+    const drafts = j.items.filter((i) => i.status === "draft" || i.status === "approved");
     if (drafts.length >= want || Date.now() - t0 > timeoutMs) return drafts;
     await sleep(3000);
   }

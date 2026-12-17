@@ -11,10 +11,12 @@ interface Learned {
   importance: string;
   conflict_note: string | null;
   replaces: { id: string; title: string; content: string } | null;
+  created_at: string;
 }
 
 /**
- * Under the chat: what JohnsAI learned from this conversation, with one-tap approval.
+ * Under the chat: what JohnsAI just learned from this conversation (saved
+ * automatically, with Undo), or drafts to approve if auto-learning is off.
  * It checks for a short while after each reply (learning runs in the background).
  */
 export function LearnedStrip({ conversationId, tick }: { conversationId: string; tick: number }) {
@@ -26,7 +28,9 @@ export function LearnedStrip({ conversationId, tick }: { conversationId: string;
     const r = await fetch(`/api/memory/learned?conversation=${conversationId}`).catch(() => null);
     if (!r?.ok) return [];
     const j = await r.json();
-    const list = (j.items ?? []) as Learned[];
+    // Drafts always; saved items only while they're fresh (so old chats stay clean).
+    const recent = Date.now() - 30 * 60 * 1000;
+    const list = ((j.items ?? []) as Learned[]).filter((i) => i.status === "draft" || Date.parse(i.created_at) > recent);
     setItems(list);
     return list;
   }, [conversationId]);
@@ -51,12 +55,13 @@ export function LearnedStrip({ conversationId, tick }: { conversationId: string;
     load();
   }
 
-  const drafts = items.filter((i) => i.status === "draft" || done[i.id]);
+  const drafts = items.filter((i) => i.status === "draft" || i.status === "approved" || done[i.id]);
   if (!drafts.length) return null;
+  const anyDraft = drafts.some((d) => d.status === "draft");
   return (
     <div className="mb-6 rounded-xl border border-accent/30 bg-accent-soft/40 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">Learned from this chat — use it from now on?</p>
+        <p className="text-sm font-medium">{anyDraft ? "Learned from this chat — use it from now on?" : "Learned from this chat"}</p>
         {drafts.filter((d) => d.status === "draft").length > 1 && (
           <button
             onClick={() => drafts.filter((d) => d.status === "draft").forEach((d) => decide(d.id, "approved"))}
@@ -76,14 +81,19 @@ export function LearnedStrip({ conversationId, tick }: { conversationId: string;
                 <p className="text-ink-2">{d.content}</p>
                 {d.replaces && (
                   <p className="mt-1 text-xs text-warn">
-                    Replaces: {d.replaces.title} — {d.replaces.content}
+                    {d.status === "draft" ? "Replaces" : "Replaced"}: {d.replaces.title} — {d.replaces.content}
                   </p>
                 )}
               </div>
-              {d.status === "approved" || done[d.id] === "approved" ? (
-                <span className="text-xs font-medium text-ok">Approved</span>
-              ) : d.status === "rejected" || done[d.id] === "rejected" ? (
-                <span className="text-xs text-ink-3">Not saved</span>
+              {d.status === "rejected" || done[d.id] === "rejected" ? (
+                <span className="text-xs text-ink-3">Removed{d.replaces ? " — old version restored" : ""}</span>
+              ) : d.status === "approved" || done[d.id] === "approved" ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-ok">Saved</span>
+                  <button onClick={() => decide(d.id, "rejected")} disabled={done[d.id] === "…"} className="text-xs text-ink-3 underline hover:text-ink">
+                    Undo
+                  </button>
+                </div>
               ) : (
                 <div className="flex gap-1.5">
                   <button onClick={() => decide(d.id, "approved")} disabled={done[d.id] === "…"} className="rounded-md bg-ink px-2.5 py-1 text-xs text-paper">

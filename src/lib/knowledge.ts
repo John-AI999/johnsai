@@ -75,6 +75,16 @@ export async function updateItem(id: string, patch: Partial<z.infer<typeof ItemI
   const { error } = await db().from("ai_knowledge_items").update(row).eq("id", id);
   if (error) throw new Error(error.message);
 
+  // Undo: an approved replacement that is rejected or retired gives the old version back.
+  if (cur.status === "approved" && next.status !== "approved" && cur.supersedes) {
+    await db()
+      .from("ai_knowledge_items")
+      .update({ status: "approved", superseded_by: null, valid_to: null, updated_at: new Date().toISOString() })
+      .eq("id", cur.supersedes)
+      .eq("status", "retired")
+      .eq("superseded_by", id);
+  }
+
   // Approving an update retires the version it replaces, so only the current one is used.
   if (next.status === "approved" && cur.status !== "approved" && cur.supersedes) {
     await db()

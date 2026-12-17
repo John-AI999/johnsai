@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/Shell";
 import { VoiceSettingsCard } from "@/components/voice/VoiceSettingsCard";
+import { MemorySettingsCard } from "@/components/memory/MemorySettingsCard";
 
 interface Workflow {
   id: string;
@@ -106,6 +107,7 @@ function SettingsInner() {
         {s && (
           <>
             <VoiceSettingsCard />
+            <MemorySettingsCard />
 
             <section className={card}>
               <div className="flex flex-wrap items-center justify-between gap-2">

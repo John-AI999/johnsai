@@ -5,14 +5,22 @@ import { db } from "@/lib/db/supabase";
 import { memoryModel, MODEL_IDS } from "@/lib/ai/models";
 import { embedTexts, toPgVector } from "@/lib/ai/embeddings";
 import { logUsage } from "@/lib/ai/usage";
+import { getSetting } from "@/lib/settings";
 import { fingerprint, MEMORY_KINDS, transcript, worthLearning, type TranscriptMessage } from "./text";
 
 /*
  * The learner: after each turn it reads what is new in the conversation,
  * pulls out what John taught (rules, preferences, decisions, corrections…),
- * compares each item with what is already known, and saves drafts for
- * John's approval. Nothing it learns is used until John approves it.
+ * compares each item with what is already known, and saves it. By default it
+ * is used straight away (Settings → Memory: "learn automatically"); a newer
+ * version replaces the old one, which moves to Outdated. Undo restores it.
  */
+
+/** Learned knowledge is used immediately unless John turned that off. */
+export async function autoApprove(): Promise<boolean> {
+  const v = await getSetting<{ autoApprove?: boolean }>("memory", { autoApprove: true });
+  return v?.autoApprove !== false;
+}
 
 const Candidate = z.object({
   kind: z.enum(MEMORY_KINDS),
@@ -108,6 +116,7 @@ interface Neighbour {
 async function saveCandidates(cands: Candidate[], src: SourceInfo): Promise<LearnResult> {
   const result: LearnResult = { created: [], duplicates: 0 };
   if (!cands.length) return result;
+  const auto = await autoApprove();
 
   const texts = cands.map((c) => `${c.title}\n${c.statement}`);
   const vectors = await embedTexts(texts);
@@ -170,7 +179,8 @@ async function saveCandidates(cands: Candidate[], src: SourceInfo): Promise<Lear
       source_at: new Date().toISOString(),
       conversation_id: src.conversationId,
       message_id: src.messageId,
-      status: "draft",
+      status: auto ? "approved" : "draft",
+      approved_at: auto ? new Date().toISOString() : null,
       importance: replaces?.importance === "important" ? "important" : c.importance,
       supersedes: replaces?.id ?? null,
       conflict_note:
@@ -182,6 +192,15 @@ async function saveCandidates(cands: Candidate[], src: SourceInfo): Promise<Lear
     };
     const { data, error } = await db().from("ai_knowledge_items").insert(row).select("id").single();
     if (error) throw new Error(error.message);
+    if (auto && replaces) {
+      // The newer version wins; the old one moves to Outdated (Undo brings it back).
+      const now = new Date().toISOString();
+      await db()
+        .from("ai_knowledge_items")
+        .update({ status: "retired", superseded_by: data.id, valid_to: now, updated_at: now })
+        .eq("id", replaces.id)
+        .in("status", ["approved", "draft"]);
+    }
     result.created.push({ id: data.id, title: row.title, relation: replaces ? rel.relation : "new", supersedes: replaces?.id ?? null });
   }
   return result;

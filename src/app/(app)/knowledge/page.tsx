@@ -138,7 +138,7 @@ function KnowledgeInner() {
     <div>
       <PageHeader
         title="Knowledge"
-        subtitle="Everything JohnsAI believes about John and his business. Only approved items are used in answers and order checks."
+        subtitle="Everything JohnsAI has learned about John and his business. It learns from every chat automatically; anything under Approved is used in answers. Retire or reject anything that is wrong."
       >
         <button onClick={() => setAdding(true)} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink">
           + Add item
