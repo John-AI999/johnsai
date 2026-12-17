@@ -87,3 +87,69 @@ export async function updateRecord(baseId: string, table: string, recordId: stri
   });
   return { id: r.id, ...r.fields };
 }
+
+// ---- Customer search across every Airtable customer table ------------------
+
+type TableMeta = { name: string; primary: string; fields: { name: string; type: string }[] };
+let schemaCache: { at: number; bases: { id: string; name: string; tables: TableMeta[] }[] } | null = null;
+
+const CUSTOMER_TABLE = /customer|client|contact|buyer|account/i;
+const NAME_FIELD = /name|customer|client|person|ref|id\b|number|no\b/i;
+const TEXT_TYPES = new Set(["singleLineText", "multilineText", "richText", "autoNumber", "formula", "number"]);
+/** Contact details are only shown when John asks (same rule as the CRM). */
+export const CONTACT_FIELD = /e-?mail|phone|mobile|whats ?app|address|street|pin ?code|zip/i;
+
+async function allSchemas() {
+  if (schemaCache && Date.now() - schemaCache.at < 10 * 60 * 1000) return schemaCache.bases;
+  const bases = [];
+  for (const b of await listBases()) {
+    const r = await at<{ tables: { name: string; primaryFieldId: string; fields: { id: string; name: string; type: string }[] }[] }>(
+      `/meta/bases/${b.id}/tables`,
+    );
+    bases.push({
+      id: b.id,
+      name: b.name,
+      tables: r.tables.map((t) => ({
+        name: t.name,
+        primary: t.fields.find((f) => f.id === t.primaryFieldId)?.name ?? t.fields[0]?.name ?? "",
+        fields: t.fields.map((f) => ({ name: f.name, type: f.type })),
+      })),
+    });
+  }
+  schemaCache = { at: Date.now(), bases };
+  return bases;
+}
+
+const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+/** Formula matching every word of the query in any name-like field (case-insensitive). */
+export function nameSearchFormula(query: string, fields: string[]): string {
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 1).slice(0, 4);
+  const hay = `LOWER(${fields.map((f) => `{${f.replace(/[{}]/g, "")}}&""`).join('&" "&')})`;
+  return `AND(${words.map((w) => `SEARCH("${esc(w)}", ${hay})`).join(", ")})`;
+}
+
+/** Looks for a customer by name in every Airtable table that holds customers. */
+export async function searchCustomerTables(query: string, perTable = 5) {
+  const out: { base: string; base_id: string; table: string; records: Record<string, unknown>[] }[] = [];
+  const errors: string[] = [];
+  for (const b of await allSchemas()) {
+    for (const t of b.tables.filter((t) => CUSTOMER_TABLE.test(t.name))) {
+      const fields = [...new Set([t.primary, ...t.fields.filter((f) => NAME_FIELD.test(f.name) && TEXT_TYPES.has(f.type) && !CONTACT_FIELD.test(f.name)).map((f) => f.name)])].filter(Boolean);
+      if (!fields.length) continue;
+      try {
+        const recs = await queryRecords(b.id, t.name, { filterByFormula: nameSearchFormula(query, fields), maxRecords: perTable });
+        if (recs.length)
+          out.push({
+            base: b.name,
+            base_id: b.id,
+            table: t.name,
+            records: recs.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !CONTACT_FIELD.test(k)))),
+          });
+      } catch (e) {
+        errors.push(`${b.name}/${t.name}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  }
+  return { matches: out, errors };
+}

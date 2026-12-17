@@ -10,6 +10,7 @@ import { notify } from "@/lib/notifications";
 import { learnFromConversation } from "./learn";
 import { memoryInstructions, recall } from "./recall";
 import { fingerprint } from "./text";
+import { generateQuestions } from "./interview";
 
 /*
  * The daily learning cycle (run by n8n each morning):
@@ -193,6 +194,7 @@ export async function dailyCycle() {
   await step("contradictions", contradictions);
   await step("gaps", gaps);
   await step("tests", () => recallTests());
+  await step("interview", () => generateQuestions({ count: Number(process.env.TEACH_QUESTIONS_PER_DAY ?? 5) }));
 
   const { count: drafts } = await db().from("ai_knowledge_items").select("id", { count: "exact", head: true }).eq("status", "draft");
   const { count: learned } = await db()
@@ -220,6 +222,26 @@ export async function dailyCycle() {
       data: { url: "/knowledge?view=review" },
       source: "memory",
     }).catch((e) => errors.push(`notify: ${e instanceof Error ? e.message : e}`));
+
+  // Today's questions go to John's phone (Teach JohnsAI).
+  const { count: toAnswer } = await db().from("ai_interview_questions").select("id", { count: "exact", head: true }).eq("status", "open");
+  if (toAnswer) {
+    try {
+      await notify({
+        kind: "info",
+        title: `${toAnswer} question${toAnswer === 1 ? "" : "s"} from JohnsAI`,
+        summary: "A couple of minutes, by typing or speaking, so JohnsAI learns how you work. Open Teach JohnsAI.",
+        priority: "low",
+        category: "Teach JohnsAI",
+        data: { url: "/teach" },
+        source: "memory",
+      });
+      const { sendPush } = await import("@/lib/push");
+      await sendPush({ title: `${toAnswer} questions from JohnsAI`, body: "Help JohnsAI learn how you work — about 2 minutes.", url: "/teach", tag: "teach" });
+    } catch (e) {
+      errors.push(`teach notify: ${e instanceof Error ? e.message : e}`);
+    }
+  }
 
   if (run) await db().from("ai_memory_runs").update({ finished_at: new Date().toISOString(), stats, error: errors.join("; ") || null }).eq("id", run.id);
   return { ...stats, errors };

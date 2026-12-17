@@ -14,7 +14,8 @@ interface Conv {
 
 const NAV = [
   { href: "/notifications", label: "Notifications", hint: "Emails & updates" },
-  { href: "/knowledge", label: "Knowledge", hint: "Review & approve" },
+  { href: "/teach", label: "Teach JohnsAI", hint: "Questions for you" },
+  { href: "/knowledge", label: "Knowledge", hint: "What it has learned" },
   { href: "/profile", label: "Profile", hint: "Who John is" },
   { href: "/orders", label: "Order checker", hint: "Before the factory" },
   { href: "/files", label: "Files", hint: "Uploaded documents" },

@@ -126,6 +126,17 @@ John sees results under **Notifications**. **Reply / instruct** opens the email 
 
 The site must be on HTTPS (it is, via Caddy) or browsers block the microphone. On iPhone, allow the microphone when Safari asks; the screen stays on while talking.
 
+## Teach JohnsAI (questions for John)
+
+1. Run `supabase/migrations/0009_interview.sql`.
+2. Nothing else: the daily memory review (n8n, 7:30) writes new questions each morning (`TEACH_QUESTIONS_PER_DAY`, default 5) and sends John a notification (and a phone push if turned on).
+
+John opens **Teach JohnsAI** in the menu, answers by typing or with the mic, or taps "Ask me tomorrow" / "Not relevant". Each answer goes through the same learner as chats and is used from the next message on. Questions cover twelve topics (business, customers, fit, garment defaults, fabrics, pricing, factory, team, communication, decisions, working day, goals), least-covered first, and never repeat what JohnsAI already knows; "Ask me more" gets questions now, optionally on one topic.
+
+## Model routing (Auto)
+
+Claude answers by default (best with the CRM, Airtable, Gmail, calendar, files and memory). Grok is used only for live public information (news, weather, markets, X) when the message is not about John's own data. GPT is the first fallback. A model picked by hand always wins.
+
 ## Reliable chat on the phone
 
 1. Run `supabase/migrations/0008_chat_runs.sql` in the Supabase SQL Editor.

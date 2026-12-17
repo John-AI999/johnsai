@@ -23,9 +23,34 @@ export function crmTools() {
   return {
     find_customer: tool({
       description:
-        "Find customers in Sesanova's CRM by name, customer number or legacy reference. Returns customer numbers, city, number of orders and recent order numbers.",
-      inputSchema: z.object({ query: z.string().describe("A name (full or partial), customer number or legacy ref") }),
-      execute: ({ query }) => safe(() => findCustomers(query)),
+        "ALWAYS the first step when John mentions a customer or client by name, number or reference. " +
+        "Searches the CRM first; if the CRM has no match, it searches every Airtable customer table. " +
+        "Returns where the customer was found (source). Only if both find nothing, look in Gmail, files or the calendar.",
+      inputSchema: z.object({
+        query: z.string().describe("A name (full or partial), customer number or legacy ref"),
+        also_airtable: z.boolean().optional().describe("Also search Airtable even when the CRM found the customer (for extra details John keeps there)"),
+      }),
+      execute: ({ query, also_airtable }) =>
+        safe(async () => {
+          const crm = await findCustomers(query);
+          const found = (crm.customers ?? []).length > 0;
+          if (found && !also_airtable) return { source: "crm", ...crm, note: "Found in the CRM. Airtable was not checked (call again with also_airtable for extra details)." };
+          if (!airtable.airtableConfigured()) {
+            return found
+              ? { source: "crm", ...crm }
+              : { source: "none", customers: [], note: "Not in the CRM, and Airtable is not connected. Next: gmail_search, search_files or calendar_list for the name; if still nothing, say so." };
+          }
+          const at = await airtable.searchCustomerTables(query);
+          if (found) return { source: "crm+airtable", ...crm, airtable: at.matches, airtable_errors: at.errors };
+          if (at.matches.length)
+            return { source: "airtable", customers: [], airtable: at.matches, airtable_errors: at.errors, note: "Not in the CRM; found in Airtable. Contact fields are hidden; use airtable_query if John asks for them." };
+          return {
+            source: "none",
+            customers: [],
+            airtable_errors: at.errors,
+            note: "Not in the CRM or any Airtable customer table. Next: gmail_search, search_files or calendar_list for the name; if still nothing, say so plainly.",
+          };
+        }),
     }),
     get_order: tool({
       description:

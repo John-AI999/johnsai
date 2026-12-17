@@ -13,7 +13,7 @@ interface Note {
   summary: string;
   category: string | null;
   priority: "low" | "normal" | "urgent";
-  data: { thread_id?: string; from?: string; subject?: string; needs_reply?: boolean; suggested_action?: string };
+  data: { thread_id?: string; from?: string; subject?: string; needs_reply?: boolean; suggested_action?: string; url?: string };
   read_at: string | null;
   conversation_id: string | null;
   created_at: string;
@@ -126,6 +126,11 @@ export default function NotificationsPage() {
               {n.data?.suggested_action && <p className="mt-2 text-sm text-ink">Suggested: {n.data.suggested_action}</p>}
 
               <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                {n.data?.url?.startsWith("/") && (
+                  <a href={n.data.url} className="rounded-md bg-ink px-3 py-1 font-medium text-paper">
+                    Open
+                  </a>
+                )}
                 <button
                   onClick={() => openInChat(n)}
                   disabled={opening === n.id}
