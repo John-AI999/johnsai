@@ -92,6 +92,7 @@ export function TalkMode({
   // Start listening as soon as Talk mode opens; clean up when it closes.
   useEffect(() => {
     alive.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     startListening();
     return () => {
       alive.current = false;
@@ -126,7 +127,6 @@ export function TalkMode({
 
   useEffect(() => {
     if (failed && (phaseRef.current === "thinking" || phaseRef.current === "speaking")) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setNote("That reply didn't come through. Tap to talk again.");
       go("paused");
     }
