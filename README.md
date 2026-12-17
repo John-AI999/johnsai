@@ -126,6 +126,25 @@ John sees results under **Notifications**. **Reply / instruct** opens the email 
 
 The site must be on HTTPS (it is, via Caddy) or browsers block the microphone. On iPhone, allow the microphone when Safari asks; the screen stays on while talking.
 
+## Reliable chat on the phone
+
+1. Run `supabase/migrations/0008_chat_runs.sql` in the Supabase SQL Editor.
+2. Keep JohnsAI as **one** pm2 process (the default `pm2 start`, not cluster mode): replies being written are held in that process so a phone can reconnect to them.
+
+What it does:
+- Every reply is a server-side "run" with its own request id (shown as **Ref** if something fails). It keeps going if John locks the phone, switches apps or loses signal, and is saved when it finishes.
+- John's message is saved before the AI starts, and the reply is saved after every step, so nothing is lost.
+- When the phone comes back (network returns, app reopened, page reloaded), the chat reconnects and replays the reply, or loads the finished one. "Stop" ends the reply on the server and keeps what was written.
+- Sending the same message twice never starts two replies, creates duplicate approval cards, or learns the same thing twice.
+- Problems are logged: `ai_chat_runs` (status, stage, model, error, fallback errors) and `ai_client_errors` (what the browser saw, online/offline, app visible or not).
+
+Check recent problems in Supabase:
+
+```sql
+select created_at, status, stage, model, error from ai_chat_runs where status <> 'done' order by created_at desc limit 20;
+select created_at, message, stage, online, visibility from ai_client_errors order by created_at desc limit 20;
+```
+
 ## Memory (learns from every conversation)
 
 1. Run `supabase/migrations/0007_memory.sql` in the Supabase SQL Editor.

@@ -83,15 +83,108 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
   const [uploading, setUploading] = useState(false);
   const transport = useMemo(() => new DefaultChatTransport({ api: "/api/chat" }), []);
 
-  const { messages, sendMessage, status, stop, regenerate, error } = useChat({
+  const { messages, sendMessage, status, stop, regenerate, error, resumeStream, setMessages, clearError } = useChat({
     id,
     messages: initialMessages,
     transport,
-    onFinish: () => {
+    // Reopening the chat (or the phone waking up) reconnects to a reply still being written.
+    resume: initialMessages.length > 0,
+    onFinish: ({ isDisconnect }) => {
+      if (isDisconnect) return void recover("disconnect");
       window.dispatchEvent(new Event("johnsai:chats-changed"));
       setLearnTick((t) => t + 1);
     },
+    onError: (e) => {
+      report(e.message, "stream");
+      void recover("error");
+    },
   });
+
+  // --- connection recovery ---
+  const [conn, setConn] = useState<"ok" | "offline" | "reconnecting">("ok");
+  const [failure, setFailure] = useState<{ ref: string; reason: string | null; model: string | null } | null>(null);
+  const recovering = useRef(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastProgress = useRef(0);
+
+  function report(message: string, stage: string) {
+    void fetch("/api/chat/log", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ conversationId: id, message: message.slice(0, 2000), stage, online: navigator.onLine, visibility: document.visibilityState }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+
+  /** Find out what happened on the server and bring this screen up to date. */
+  async function recover(reason: string) {
+    if (recovering.current) return;
+    recovering.current = true;
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    setConn(navigator.onLine ? "reconnecting" : "offline");
+    try {
+      const st = await fetch(`/api/chat/${id}/status`, { cache: "no-store" }).then((r) => {
+        if (!r.ok) throw new Error(`status ${r.status}`);
+        return r.json();
+      });
+      if (st.running) {
+        // Still being written on the server: drop the dead connection and replay it.
+        clearError();
+        await resumeStream();
+      } else {
+        const j = await fetch(`/api/conversations/${id}`, { cache: "no-store" }).then((r) => r.json());
+        if (Array.isArray(j.messages) && j.messages.length) setMessages(j.messages);
+        if (st.last?.status === "error" || st.last?.status === "interrupted") setFailure({ ref: st.last.id, reason: st.last.error, model: st.last.model });
+        else setFailure(null);
+        clearError();
+      }
+      setConn("ok");
+    } catch (e) {
+      report(`recover(${reason}) failed: ${e instanceof Error ? e.message : e}`, "recover");
+      setConn(navigator.onLine ? "reconnecting" : "offline");
+      retryTimer.current = setTimeout(() => {
+        recovering.current = false;
+        void recover("retry");
+      }, 3000);
+      return;
+    }
+    recovering.current = false;
+  }
+
+  useEffect(() => {
+    lastProgress.current = Date.now();
+  }, [messages]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (conn !== "ok" || error) void recover("online");
+    };
+    const onOffline = () => setConn("offline");
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      // Back in the app: if a reply was in progress or had failed, check it.
+      if (error || conn !== "ok") return void recover("visible");
+      if (status === "streaming" || status === "submitted") {
+        const seen = lastProgress.current;
+        setTimeout(() => {
+          if (lastProgress.current === seen) void recover("stalled");
+        }, 2500);
+      }
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  });
+
+  function stopReply() {
+    void fetch(`/api/chat/${id}/stop`, { method: "POST" }).catch(() => {});
+    stop();
+  }
   const [learnTick, setLearnTick] = useState(0);
   const [correcting, setCorrecting] = useState<string | null>(null);
 
@@ -175,6 +268,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
     const full = names.length ? `${t}\n\n_Attached: ${names.join(", ")}_` : t;
     if (messages.length === 0 && window.location.pathname === "/") window.history.replaceState(null, "", `/c/${id}`);
     speaker.stop();
+    setFailure(null);
     if (voice.readAloud === "always") unlockAudio();
     followFrom.current = messages.length + 1;
     sendMessage({ text: full }, { body: { mode, fileIds } });
@@ -293,11 +387,33 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
 
           {status === "submitted" && <div className="mb-6 text-sm text-ink-3">Thinking…</div>}
           {messages.length > 0 && <LearnedStrip conversationId={id} tick={learnTick} />}
-          {error && (
+          {conn !== "ok" && (
+            <div className="mb-6 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn" role="status">
+              {conn === "offline"
+                ? "You're offline. Your message is saved — I'll pick the reply back up when you're connected."
+                : "Reconnecting… the reply keeps going on the server."}
+            </div>
+          )}
+          {conn === "ok" && failure && !busy && (
             <div className="mb-6 rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
-              Something went wrong. {" "}
-              <button onClick={() => regenerate({ body: { mode, fileIds: [] } })} className="underline">
+              That reply didn&apos;t finish{failure.reason ? `: ${failure.reason}` : ""}.{" "}
+              <button
+                onClick={() => {
+                  setFailure(null);
+                  regenerate({ body: { mode, fileIds: [] } });
+                }}
+                className="underline"
+              >
                 Try again
+              </button>
+              <span className="ml-2 text-xs opacity-70">Ref {failure.ref.slice(0, 8)}</span>
+            </div>
+          )}
+          {conn === "ok" && error && !failure && (
+            <div className="mb-6 rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
+              Lost the connection.{" "}
+              <button onClick={() => recover("button")} className="underline">
+                Reconnect
               </button>
             </div>
           )}
@@ -333,7 +449,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               failed={Boolean(error)}
               pauseSeconds={voice.pauseSeconds}
               onSend={(t) => send(t)}
-              onStopReply={() => stop()}
+              onStopReply={() => stopReply()}
               onExit={() => {
                 setTalk(false);
                 speaker.stop();
@@ -404,7 +520,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
             {busy ? (
               <button
                 type="button"
-                onClick={() => stop()}
+                onClick={() => stopReply()}
                 className="h-9 shrink-0 rounded-full border border-rule px-3 text-sm text-ink-2 hover:text-ink"
               >
                 Stop

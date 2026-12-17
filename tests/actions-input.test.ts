@@ -20,3 +20,10 @@ describe("action payload validation", () => {
     expect(ACTIONS.airtable_update.schema.safeParse({ base_id: "app1", table: "Leads", fields: { Status: "Won" } }).success).toBe(false);
   });
 });
+
+import { stableJson } from "../src/lib/actions";
+describe("stableJson", () => {
+  it("ignores key order so a retried proposal is recognised", () => {
+    expect(stableJson({ b: 1, a: { d: [1, { y: 2, x: 1 }], c: "z" } })).toBe(stableJson({ a: { c: "z", d: [1, { x: 1, y: 2 }] }, b: 1 }));
+  });
+});

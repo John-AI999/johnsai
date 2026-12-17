@@ -12,6 +12,7 @@ Private AI assistant for John Sachdeva (John Tailor, Sesanova). Single user. Nex
 - `src/lib/files/` extraction, ingest, exact spreadsheet maths (`sheet-query.ts`)
 - `scripts/import-history.ts` AI-history → draft knowledge; `scripts/lib/parse-history.ts` parsers
 - `src/lib/memory/` learning from chats (`learn.ts`), recall before answers (`recall.ts`), daily review (`daily.ts`), pure helpers (`text.ts`); `scripts/memory-acceptance.ts`
+- `src/lib/chat/` reliable replies: `runs.ts` (ai_chat_runs, idempotency), `live.ts` (in-memory replay; one process), `recover.ts`; routes `api/chat/[id]/stream|stop|status`
 - `src/lib/voice/` + `src/components/voice/` Talk mode, speech, voice settings
 - `src/lib/integrations/` Google (Gmail, Calendar), Airtable, n8n; `src/lib/actions.ts` approval flow; `src/components/ActionCard.tsx`
 - `supabase/migrations/` SQL; all JohnsAI tables are `ai_*`
@@ -27,5 +28,6 @@ Private AI assistant for John Sachdeva (John Tailor, Sesanova). Single user. Nex
 - Pass/fail in the order checker comes from `checker.ts` only. The model explains; it never overrides.
 - Only `approved` knowledge is used in answers. Anything the AI learns is saved as `draft`. Memory recall goes into the instructions for every provider (shared memory); never per-provider memory.
 - Partial updates (PATCH) only write the keys the client sent: zod `.partial()` still fills `.default()` values.
+- Chat replies must not be tied to the HTTP connection: no `req.signal` as abortSignal; only `/api/chat/[id]/stop` aborts. Run JohnsAI as a single process.
 - UI: no green (John's preference). Use the tokens in `globals.css`.
 - Run `pnpm typecheck && pnpm test && pnpm build` before committing.

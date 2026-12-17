@@ -46,9 +46,39 @@ export const ACTIONS = {
 
 export type ActionType = keyof typeof ACTIONS;
 
+/** JSON with sorted keys (Postgres jsonb does not keep key order). */
+export function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  if (v && typeof v === "object")
+    return `{${Object.keys(v as object)
+      .sort()
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(v);
+}
+
 export async function proposeAction(type: ActionType, summary: string, payload: unknown, conversationId?: string) {
   const parsed = ACTIONS[type].schema.safeParse(payload);
   if (!parsed.success) return { error: `Invalid ${type}: ${parsed.error.issues[0]?.message}` };
+  // A retried reply must not create a second approval card for the same thing.
+  if (conversationId) {
+    const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const { data: open } = await db()
+      .from("ai_pending_actions")
+      .select("id, payload")
+      .eq("conversation_id", conversationId)
+      .eq("type", type)
+      .eq("status", "pending")
+      .gte("created_at", since);
+    const same = (open ?? []).find((a) => stableJson(a.payload) === stableJson(parsed.data));
+    if (same)
+      return {
+        pendingActionId: same.id as string,
+        status: "awaiting_approval",
+        note: "This was already prepared and is waiting for John's approval. Don't prepare it again.",
+      };
+  }
   const { data, error } = await db()
     .from("ai_pending_actions")
     .insert({ type, summary, payload: parsed.data, conversation_id: conversationId ?? null })

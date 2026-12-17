@@ -14,6 +14,7 @@ async function missingMigrations() {
     ["0005_notifications_email.sql", "ai_notifications", "id"],
     ["0006_settings.sql", "ai_settings", "key"],
     ["0007_memory.sql", "ai_memory_runs", "id"],
+    ["0008_chat_runs.sql", "ai_chat_runs", "id"],
   ];
   const out: string[] = [];
   for (const [file, table, col] of checks) {
