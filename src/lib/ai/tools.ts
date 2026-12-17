@@ -8,11 +8,8 @@ import { embedText, toPgVector } from "./embeddings";
 import { describeSheet, runSheetQuery, type Row } from "@/lib/files/sheet-query";
 import { runChecksFor } from "@/lib/orders/run";
 import { airtableTools, crmTools, googleTools, workflowTools } from "./tools-more";
-
-const CATEGORIES = [
-  "business", "role", "decision", "tailoring", "operations",
-  "people", "problem", "communication", "rule", "other",
-] as const;
+import { CATEGORIES, createItem } from "@/lib/knowledge";
+import { sourceLine, type MemoryItem } from "@/lib/memory/text";
 
 async function loadSheets(fileId: string): Promise<{ name: string; sheets: Record<string, Row[]> }> {
   const { data, error } = await db().from("ai_files").select("name, sheets").eq("id", fileId).single();
@@ -22,21 +19,35 @@ async function loadSheets(fileId: string): Promise<{ name: string; sheets: Recor
 }
 
 /** Tools available to the chat. All are read-only except propose_knowledge, which only creates a draft. */
-export function chatTools() {
+export function chatTools(conversationId?: string) {
   return {
     search_knowledge: tool({
       description:
-        "Search John's approved knowledge: tailoring rules and conventions, business facts, decisions, preferences. " +
-        "Use this for any question about tailoring, measurements, fabrics, Sesanova, John Tailor, or how John works.",
-      inputSchema: z.object({ query: z.string().describe("What to look for, in plain words") }),
-      execute: async ({ query }) => {
-        const { data, error } = await db().rpc("ai_match_knowledge", {
-          query_embedding: toPgVector(await embedText(query)),
-          match_count: 8,
-        });
+        "Search John's approved memory: tailoring rules, business facts, decisions, preferences, corrections. " +
+        "The most relevant items are already listed in your instructions; use this to look further. " +
+        "Set include_outdated when John asks what he used to say or what changed.",
+      inputSchema: z.object({
+        query: z.string().describe("What to look for, in plain words"),
+        include_outdated: z.boolean().optional().describe("Also return replaced (outdated) versions"),
+      }),
+      execute: async ({ query, include_outdated }) => {
+        const vec = toPgVector(await embedText(query));
+        const { data, error } = await db().rpc("ai_match_knowledge", { query_embedding: vec, match_count: 8 });
         if (error) return { error: error.message };
-        const items = (data ?? []).filter((d: { similarity: number }) => d.similarity > 0.25);
-        return items.length ? { items } : { items: [], note: "No approved knowledge matches. Say so and suggest asking John." };
+        const tz = process.env.APP_TIMEZONE ?? "Asia/Kolkata";
+        const items = ((data ?? []) as MemoryItem[])
+          .filter((d) => (d.similarity ?? 0) > 0.25)
+          .map((d) => ({ id: d.id, category: d.category, title: d.title, content: d.content, quote: d.quote, version: d.version, source: sourceLine(d, tz) }));
+        let outdated: unknown[] = [];
+        if (include_outdated) {
+          const r = await db().rpc("ai_match_retired_knowledge", { query_embedding: vec, match_count: 5 });
+          outdated = ((r.data ?? []) as { similarity: number; title: string; content: string; valid_to: string | null }[])
+            .filter((d) => d.similarity > 0.25)
+            .map((d) => ({ title: d.title, content: d.content, outdated_since: d.valid_to, note: "OUTDATED: replaced by a newer approved version" }));
+        }
+        return items.length || outdated.length
+          ? { items, outdated }
+          : { items: [], note: "No approved knowledge matches. Say so plainly and ask John; do not guess." };
       },
     }),
 
@@ -140,7 +151,7 @@ export function chatTools() {
     propose_knowledge: tool({
       description:
         "When John states a rule, convention, preference or decision worth remembering, save it as a DRAFT for his approval. " +
-        "Use his own words in 'quote'. Never mark it approved; John approves it on the Knowledge page.",
+        "Use his own words in 'quote'. (JohnsAI also learns from every chat automatically; use this when John asks you to remember something.)",
       inputSchema: z.object({
         category: z.enum(CATEGORIES),
         title: z.string().max(120),
@@ -148,13 +159,13 @@ export function chatTools() {
         quote: z.string().optional(),
       }),
       execute: async (item) => {
-        const { data, error } = await db()
-          .from("ai_knowledge_items")
-          .insert({ ...item, source: "interview", status: "draft" })
-          .select("id")
-          .single();
-        if (error) return { error: error.message };
-        return { saved: true, id: data.id, status: "draft", note: "Tell John it is waiting for his approval on the Knowledge page." };
+        try {
+          const id = await createItem({ ...item, source: "interview", confidence: "normal", status: "draft" });
+          if (conversationId) await db().from("ai_knowledge_items").update({ conversation_id: conversationId, source_at: new Date().toISOString() }).eq("id", id);
+          return { saved: true, id, status: "draft", note: "Tell John it is waiting for his approval (shown under this reply and on the Knowledge page)." };
+        } catch (e) {
+          return { error: e instanceof Error ? e.message : String(e) };
+        }
       },
     }),
   };
@@ -167,7 +178,7 @@ export function chatTools() {
  */
 export function toolsFor(provider: Provider, conversationId?: string) {
   const base = {
-    ...chatTools(),
+    ...chatTools(conversationId),
     ...crmTools(),
     ...googleTools(conversationId),
     ...airtableTools(conversationId),

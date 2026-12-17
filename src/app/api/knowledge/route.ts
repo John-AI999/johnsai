@@ -6,14 +6,16 @@ export const GET = guarded(async (req) => {
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
   const category = url.searchParams.get("category");
-  let q = db()
-    .from("ai_knowledge_items")
-    .select("id, category, title, content, quote, source, source_ref, source_date, confidence, rule, status, version, updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(500);
-  if (status && (STATUSES as readonly string[]).includes(status)) q = q.eq("status", status);
-  if (category) q = q.eq("category", category);
-  const { data, error } = await q;
+  const base = "id, category, title, content, quote, source, source_ref, source_date, confidence, rule, status, version, updated_at";
+  const extra = ", importance, conversation_id, source_at, supersedes, superseded_by, valid_to, conflict_note, use_count, last_used_at, approved_at";
+  const query = (cols: string) => {
+    let q = db().from("ai_knowledge_items").select(cols).order("updated_at", { ascending: false }).limit(500);
+    if (status && (STATUSES as readonly string[]).includes(status)) q = q.eq("status", status);
+    if (category) q = q.eq("category", category);
+    return q;
+  };
+  let { data, error } = await query(base + extra);
+  if (error) ({ data, error } = await query(base)); // before migration 0007
   if (error) throw new Error(error.message);
 
   const counts: Record<string, number> = {};

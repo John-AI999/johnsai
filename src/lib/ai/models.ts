@@ -39,34 +39,44 @@ export function chatModel(p: Provider): LanguageModel {
   }
 }
 
-/** Small, cheap model for background jobs: extraction, titles, explanations. */
-/**
- * Small, cheap model for background jobs: image descriptions, order explanations.
- * Claude first; if that call fails (outage, bad key), the same request goes to GPT.
- */
-export function fastModel(): LanguageModel {
-  const backup = openai(MODEL_IDS.gpt) as LanguageModelV4;
+/** A model whose calls go to `backup` if the first provider fails (outage, bad key). */
+function resilient(primary: LanguageModel, backup: LanguageModel, label: string): LanguageModel {
+  const b = backup as LanguageModelV4;
   return wrapLanguageModel({
-    model: anthropic(MODEL_IDS.claudeFast) as LanguageModelV4,
+    model: primary as LanguageModelV4,
     middleware: {
       specificationVersion: "v4",
       wrapGenerate: async ({ doGenerate, params }) => {
         try {
           return await doGenerate();
         } catch (e) {
-          console.error("fast model failed, using GPT:", e instanceof Error ? e.message : e);
-          return backup.doGenerate(params);
+          console.error(`${label} model failed, using GPT:`, e instanceof Error ? e.message : e);
+          return b.doGenerate(params);
         }
       },
       wrapStream: async ({ doStream, params }) => {
         try {
           return await doStream();
         } catch {
-          return backup.doStream(params);
+          return b.doStream(params);
         }
       },
     },
   });
+}
+
+/**
+ * Small, cheap model for background jobs: image descriptions, order explanations.
+ * Claude first; if that call fails (outage, bad key), the same request goes to GPT.
+ */
+export function fastModel(): LanguageModel {
+  return resilient(anthropic(MODEL_IDS.claudeFast), openai(MODEL_IDS.gpt), "fast");
+}
+
+/** Careful model for memory work (what John taught, contradictions, recall tests). */
+export function memoryModel(): LanguageModel {
+  const id = process.env.MODEL_MEMORY ?? MODEL_IDS.claude;
+  return resilient(anthropic(id), openai(MODEL_IDS.gpt), "memory");
 }
 
 export function embeddingModel() {

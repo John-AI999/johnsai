@@ -15,6 +15,8 @@ import { toolsFor } from "@/lib/ai/tools";
 import { systemInstructions } from "@/lib/ai/prompt";
 import { logUsage } from "@/lib/ai/usage";
 import { ensureConversation, saveMessages } from "@/lib/db/chats";
+import { memoryInstructions, recall } from "@/lib/memory/recall";
+import { learnFromConversation } from "@/lib/memory/learn";
 
 export const maxDuration = 120;
 
@@ -54,9 +56,14 @@ export async function POST(req: Request) {
     ? `\n\nJohn attached these files to this message (ids for the file tools): ${fileIds.join(", ")}. Use them to answer.`
     : "";
 
+  // Shared memory: look up what John has taught that is relevant, whichever model answers.
+  const userTexts = messages.filter((m) => m.role === "user").map(textOf);
+  const query = lastText.split(/\s+/).length < 8 ? userTexts.slice(-2).join("\n") : lastText;
+  const memory = await recall(query);
+
   const result = streamText({
     model,
-    instructions: (await systemInstructions()) + attached,
+    instructions: (await systemInstructions()) + memoryInstructions(memory) + attached,
     messages: await convertToModelMessages(messages),
     tools: toolsFor(decision.primary, id),
     stopWhen: stepCountIs(12),
@@ -78,10 +85,13 @@ export async function POST(req: Request) {
             provider: answeredBy.provider,
             fellBack: answeredBy.fellBack,
             reason: decision.reason,
+            memory: memory.items.map(({ id, title, source }) => ({ id, title, source })),
           };
       },
       onEnd: async ({ messages: all }) => {
         await saveMessages(id, all, answeredBy.modelId);
+        // Learn from this turn in the background; John approves what it finds.
+        void learnFromConversation(id).catch((e) => console.error("memory learn:", e instanceof Error ? e.message : e));
       },
     }),
   });

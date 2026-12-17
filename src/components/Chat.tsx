@@ -8,6 +8,8 @@ import { VoiceButton } from "./VoiceButton";
 import { ActionCard } from "./ActionCard";
 import { Speaker, unlockAudio } from "./voice/audio";
 import { TalkMode } from "./voice/TalkMode";
+import { LearnedStrip } from "./memory/LearnedStrip";
+import { CorrectBox } from "./memory/CorrectBox";
 import { DEFAULT_VOICE, type VoiceSettings } from "@/lib/voice/settings";
 
 type Mode = "auto" | "claude" | "gpt" | "grok";
@@ -57,6 +59,7 @@ interface Meta {
   model?: string;
   provider?: string;
   fellBack?: boolean;
+  memory?: { id: string; title: string; source: string }[];
 }
 
 interface Attached {
@@ -84,8 +87,13 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
     id,
     messages: initialMessages,
     transport,
-    onFinish: () => window.dispatchEvent(new Event("johnsai:chats-changed")),
+    onFinish: () => {
+      window.dispatchEvent(new Event("johnsai:chats-changed"));
+      setLearnTick((t) => t + 1);
+    },
   });
+  const [learnTick, setLearnTick] = useState(0);
+  const [correcting, setCorrecting] = useState<string | null>(null);
 
   const busy = status === "submitted" || status === "streaming";
 
@@ -247,6 +255,19 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
                       const out = (t as { output?: { pendingActionId?: string } }).output;
                       return out?.pendingActionId ? <ActionCard key={`a${i}`} id={out.pendingActionId} /> : null;
                     })}
+                    {meta.memory && meta.memory.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                        <span>From memory:</span>
+                        {meta.memory.map((k) => (
+                          <a key={k.id} href="/knowledge?status=approved" title={`Source: ${k.source}`} className="rounded-full border border-rule px-2 py-0.5 text-ink-2 hover:border-accent hover:text-ink">
+                            {k.title}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    {correcting === m.id && (
+                      <CorrectBox conversationId={id} messageId={m.id} onSaved={() => setLearnTick((t) => t + 1)} onClose={() => setCorrecting(null)} />
+                    )}
                     {meta.model && (
                       <div className="mt-2 flex items-center gap-3 text-xs text-ink-3">
                         <span title={meta.fellBack ? "The first-choice model failed, so another answered" : undefined}>
@@ -259,6 +280,9 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
                         <button onClick={() => listenTo(idx, text)} className="hover:text-ink">
                           {sayingIndex === idx && speaking ? "Stop" : "Listen"}
                         </button>
+                        <button onClick={() => setCorrecting(correcting === m.id ? null : m.id)} className="hover:text-ink">
+                          Correct
+                        </button>
                       </div>
                     )}
                   </div>
@@ -268,6 +292,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
           })}
 
           {status === "submitted" && <div className="mb-6 text-sm text-ink-3">Thinking…</div>}
+          {messages.length > 0 && <LearnedStrip conversationId={id} tick={learnTick} />}
           {error && (
             <div className="mb-6 rounded-lg border border-bad/40 bg-bad-soft p-3 text-sm text-bad">
               Something went wrong. {" "}

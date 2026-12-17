@@ -6,6 +6,7 @@ import { withFallback } from "@/lib/ai/fallback";
 import { toolsFor } from "@/lib/ai/tools";
 import { systemInstructions } from "@/lib/ai/prompt";
 import { logUsage } from "@/lib/ai/usage";
+import { memoryInstructions, recall } from "@/lib/memory/recall";
 
 export const maxDuration = 120;
 
@@ -25,13 +26,14 @@ export const POST = guarded(async (req) => {
   if (!parsed.success) return Response.json({ error: "Send { question }" }, { status: 400 });
   const decision = route(parsed.data.mode, parsed.data.question, false);
   const { model, answeredBy } = withFallback(decision.primary, decision.fallbacks);
+  const memory = await recall(parsed.data.question);
   const { text, totalUsage } = await generateText({
     model,
-    instructions: await systemInstructions(),
+    instructions: (await systemInstructions()) + memoryInstructions(memory),
     prompt: parsed.data.question,
     tools: toolsFor(decision.primary),
     stopWhen: stepCountIs(8),
   });
   await logUsage(answeredBy.provider, answeredBy.modelId, "api-ask", totalUsage.inputTokens ?? 0, totalUsage.outputTokens ?? 0);
-  return Response.json({ answer: text, model: answeredBy.modelId });
+  return Response.json({ answer: text, model: answeredBy.modelId, memory: memory.items });
 });

@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/Shell";
+import { MemoryReview } from "@/components/memory/MemoryReview";
+import { ItemHistory } from "@/components/memory/ItemHistory";
 
 const CATEGORIES = [
   ["business", "Business"],
@@ -13,6 +16,13 @@ const CATEGORIES = [
   ["people", "People"],
   ["problem", "Recurring problems"],
   ["communication", "Communication"],
+  ["preference", "Working preferences"],
+  ["principle", "Decision principles"],
+  ["instruction", "Standing instructions"],
+  ["technical", "Technical"],
+  ["correction", "Corrections"],
+  ["feedback", "Feedback"],
+  ["reasoning", "Reasoning behind decisions"],
   ["other", "Other"],
 ] as const;
 const CAT_LABEL = Object.fromEntries(CATEGORIES) as Record<string, string>;
@@ -24,6 +34,9 @@ const SOURCE_LABEL: Record<string, string> = {
   import_grok: "From Grok history",
   memory_dump: "From AI memory answers",
   interview: "From chat with JohnsAI",
+  conversation: "Learned in chat",
+  correction: "Your correction",
+  clarification: "Your answer to a question",
 };
 
 interface Item {
@@ -39,7 +52,17 @@ interface Item {
   rule: unknown;
   status: "draft" | "approved" | "rejected" | "retired";
   version: number;
+  importance?: "normal" | "important";
+  conversation_id?: string | null;
+  source_at?: string | null;
+  supersedes?: string | null;
+  superseded_by?: string | null;
+  valid_to?: string | null;
+  conflict_note?: string | null;
+  use_count?: number;
 }
+
+const day = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 const RULE_HELP = `Optional. Makes the order checker test this rule. Examples:
 {"type":"range","field":"chest","min":32,"max":60,"garment":"jacket"}
@@ -47,10 +70,21 @@ const RULE_HELP = `Optional. Makes the order checker test this rule. Examples:
 {"type":"required","fields":["chest","waist","sleeve"],"garment":"jacket"}
 {"type":"history","field":"waist","maxChange":2}`;
 
-type Tab = "draft" | "approved" | "rejected";
+type Tab = "draft" | "approved" | "retired" | "rejected" | "review";
+const TAB_LABEL: Record<Tab, string> = { draft: "To approve", approved: "Approved", review: "Questions & tests", retired: "Outdated", rejected: "Rejected" };
 
 export default function KnowledgePage() {
-  const [tab, setTab] = useState<Tab>("draft");
+  return (
+    <Suspense>
+      <KnowledgeInner />
+    </Suspense>
+  );
+}
+
+function KnowledgeInner() {
+  const params = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get("view") === "review" ? "review" : "draft");
+  const [history, setHistory] = useState<string | null>(null);
   const [cat, setCat] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -60,6 +94,11 @@ export default function KnowledgePage() {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (tab === "review") {
+      const j = await (await fetch("/api/knowledge?status=draft")).json();
+      setCounts(j.counts ?? {});
+      return setLoading(false);
+    }
     setLoading(true);
     const qs = new URLSearchParams({ status: tab, ...(cat ? { category: cat } : {}) });
     const r = await fetch(`/api/knowledge?${qs}`);
@@ -108,17 +147,18 @@ export default function KnowledgePage() {
 
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-8">
         <div className="flex rounded-lg border border-rule bg-card p-0.5 text-sm">
-          {(["draft", "approved", "rejected"] as Tab[]).map((t) => (
+          {(["draft", "approved", "review", "retired", "rejected"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`rounded-md px-3 py-1 capitalize ${tab === t ? "bg-ink text-paper" : "text-ink-2"}`}
+              className={`rounded-md px-3 py-1 ${tab === t ? "bg-ink text-paper" : "text-ink-2"}`}
             >
-              {t === "draft" ? "To review" : t} <span className="opacity-60">{counts[t] ?? 0}</span>
+              {TAB_LABEL[t]} {t !== "review" && <span className="opacity-60">{counts[t] ?? 0}</span>}
             </button>
           ))}
         </div>
         <select
+          hidden={tab === "review"}
           value={cat}
           onChange={(e) => setCat(e.target.value)}
           className="rounded-lg border border-rule bg-card px-2 py-1.5 text-sm"
@@ -162,11 +202,17 @@ export default function KnowledgePage() {
         </div>
       )}
 
-      <div className="space-y-3 px-4 pb-10 md:px-8">
+      {tab === "review" && (
+        <div className="px-4 pb-10 md:px-8">
+          <MemoryReview />
+        </div>
+      )}
+
+      <div className={`space-y-3 px-4 pb-10 md:px-8 ${tab === "review" ? "hidden" : ""}`}>
         {loading && <p className="text-sm text-ink-3">Loading…</p>}
         {!loading && items.length === 0 && (
           <p className="rounded-lg border border-dashed border-rule p-6 text-center text-sm text-ink-3">
-            {tab === "draft" ? "Nothing waiting for review." : "No items here yet."}
+            {tab === "draft" ? "Nothing waiting for approval." : tab === "retired" ? "Nothing outdated yet. When you approve a change, the old version moves here." : "No items here yet."}
           </p>
         )}
         {items.map((it) =>
@@ -182,13 +228,28 @@ export default function KnowledgePage() {
           ) : (
             <article key={it.id} className="rounded-xl border border-rule bg-card p-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                <span className="rounded-full bg-paper-2 px-2 py-0.5 font-medium text-ink-2">{CAT_LABEL[it.category]}</span>
+                <span className="rounded-full bg-paper-2 px-2 py-0.5 font-medium text-ink-2">{CAT_LABEL[it.category] ?? it.category}</span>
                 <span>{SOURCE_LABEL[it.source] ?? it.source}</span>
                 {it.source_ref && <span>· {it.source_ref}</span>}
                 {it.source_date && <span>· {it.source_date}</span>}
+                {it.source_at && !it.source_date && <span>· {day(it.source_at)}</span>}
+                {it.conversation_id && (
+                  <a href={`/c/${it.conversation_id}`} className="underline hover:text-ink">
+                    open chat
+                  </a>
+                )}
+                {it.importance === "important" && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-accent">Important</span>}
                 {it.confidence === "unsure" && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-warn">Unsure</span>}
                 {it.version > 1 && <span>· v{it.version}</span>}
+                {it.status === "retired" && it.valid_to && <span className="rounded-full bg-paper-2 px-2 py-0.5">Outdated since {day(it.valid_to)}</span>}
+                {it.status === "approved" && (it.use_count ?? 0) > 0 && <span>· used {it.use_count}×</span>}
               </div>
+              {it.conflict_note && it.status === "draft" && (
+                <p className="mt-2 rounded-md bg-warn-soft px-2 py-1 text-xs text-warn">
+                  {it.conflict_note}
+                  {it.supersedes ? " Approving this retires the old version." : ""}
+                </p>
+              )}
               <h3 className="mt-2 font-medium">{it.title}</h3>
               <p className="mt-1 text-sm whitespace-pre-wrap text-ink-2">{it.content}</p>
               {it.quote && (
@@ -216,7 +277,11 @@ export default function KnowledgePage() {
                     Retire
                   </button>
                 )}
+                <button onClick={() => setHistory(history === it.id ? null : it.id)} className="rounded-md px-2 py-1 text-ink-3 hover:text-ink">
+                  {history === it.id ? "Hide history" : "History"}
+                </button>
               </div>
+              {history === it.id && <ItemHistory id={it.id} />}
             </article>
           ),
         )}

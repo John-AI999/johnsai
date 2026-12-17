@@ -11,6 +11,8 @@ Private AI assistant for John Sachdeva (John Tailor, Sesanova). Single user. Nex
 - `src/lib/orders/checker.ts` pure rule engine (unit-tested); `source.ts` reads orders; `run.ts` runs checks
 - `src/lib/files/` extraction, ingest, exact spreadsheet maths (`sheet-query.ts`)
 - `scripts/import-history.ts` AI-history → draft knowledge; `scripts/lib/parse-history.ts` parsers
+- `src/lib/memory/` learning from chats (`learn.ts`), recall before answers (`recall.ts`), daily review (`daily.ts`), pure helpers (`text.ts`); `scripts/memory-acceptance.ts`
+- `src/lib/voice/` + `src/components/voice/` Talk mode, speech, voice settings
 - `src/lib/integrations/` Google (Gmail, Calendar), Airtable, n8n; `src/lib/actions.ts` approval flow; `src/components/ActionCard.tsx`
 - `supabase/migrations/` SQL; all JohnsAI tables are `ai_*`
 
@@ -23,6 +25,7 @@ Private AI assistant for John Sachdeva (John Tailor, Sesanova). Single user. Nex
 - CRM reads go through `src/lib/crm.ts`. Customer names may be shown to the model (John asked for lookups by name); email, phone and address only via `get_customer_contact`. `query_crm` runs as the `ai_reader` role, which cannot read contact columns or `ai_*` tables.
 - Anything that sends or changes something outside JohnsAI (email, calendar, Airtable, n8n) must go through `proposeAction()` in `src/lib/actions.ts` and run only from the approve route. Direct writes allowed without approval: Gmail drafts and Gmail labels/read/archive (reversible). Never trash or mark spam.
 - Pass/fail in the order checker comes from `checker.ts` only. The model explains; it never overrides.
-- Only `approved` knowledge is used in answers. Anything the AI learns is saved as `draft`.
+- Only `approved` knowledge is used in answers. Anything the AI learns is saved as `draft`. Memory recall goes into the instructions for every provider (shared memory); never per-provider memory.
+- Partial updates (PATCH) only write the keys the client sent: zod `.partial()` still fills `.default()` values.
 - UI: no green (John's preference). Use the tokens in `globals.css`.
 - Run `pnpm typecheck && pnpm test && pnpm build` before committing.

@@ -1,0 +1,87 @@
+{
+  "name": "JohnsAI \u2013 daily memory review",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "db3bbba6-0564-4543-b1b3-616be7cf61ac",
+      "name": "Every morning 7:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-APP-ADDRESS/api/v1/memory/daily",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer PASTE_JOHNSAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {
+          "timeout": 290000
+        }
+      },
+      "id": "97a45bca-756c-49d9-89f7-64c34d5d0cfb",
+      "name": "Run memory review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Set up\n1. In the HTTP node, replace `YOUR-APP-ADDRESS` with JohnsAI's address (e.g. `johnai.johntailor.com`).\n2. Replace `PASTE_JOHNSAI_API_KEY` with JOHNSAI_API_KEY from .env.local.\n3. Save, test once, then Publish/Activate.\n\nEach morning JohnsAI learns from any chat it missed, looks for conflicts and gaps, runs recall tests, and leaves John a 'Memory review' notification.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "a3d058fd-b946-437e-960c-e34342e2d6ba",
+      "name": "How to set up",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning 7:30": {
+      "main": [
+        [
+          {
+            "node": "Run memory review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "import:history": "node --env-file=.env.local --import tsx scripts/import-history.ts",
-    "seed:demo": "node --env-file=.env.local --import tsx scripts/seed-demo-rules.ts"
+    "seed:demo": "node --env-file=.env.local --import tsx scripts/seed-demo-rules.ts",
+    "memory:test": "node --env-file=.env.local --import tsx scripts/memory-acceptance.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",

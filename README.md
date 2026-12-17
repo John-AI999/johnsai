@@ -126,6 +126,27 @@ John sees results under **Notifications**. **Reply / instruct** opens the email 
 
 The site must be on HTTPS (it is, via Caddy) or browsers block the microphone. On iPhone, allow the microphone when Safari asks; the screen stays on while talking.
 
+## Memory (learns from every conversation)
+
+1. Run `supabase/migrations/0007_memory.sql` in the Supabase SQL Editor.
+2. In n8n, import `deploy/n8n/johnsai-memory-daily.json`, set the address and key, and activate it (runs 7:30 each morning).
+
+How it works:
+- **Capture**: every message is saved with its time and conversation id, whichever model answered.
+- **Learn**: after each reply, JohnsAI reads what is new and pulls out what John taught (rules, preferences, decisions, instructions, corrections, feedback, reasoning). It compares each item with existing memory: repeats are skipped, changes are marked "Replaces …", conflicts are flagged.
+- **Approve**: nothing learned is used until John approves it, either under the reply ("Learned from this chat") or in Knowledge → To approve. Approving a change moves the old version to Outdated, with full version history.
+- **Recall**: before every answer, the most relevant approved items are looked up and given to Claude, GPT or Grok with their source, so all three share one memory. Replies show "From memory" chips; JohnsAI says where a rule came from, and says so when it has nothing.
+- **Correct**: the Correct button under any reply saves John's correction as a draft that replaces the wrong item once approved.
+- **Daily review** (n8n): learns from any chat it missed, finds contradictions and gaps (as questions in Knowledge → Questions & tests), runs recall tests on new scenarios, and sends a "Memory review" notification.
+
+Acceptance test (John's five-rules test, against the live app):
+
+```bash
+pnpm memory:test            # sample rules; or: pnpm memory:test -- --rules johns-rules.json --keep
+```
+
+It teaches the rules, approves them, checks a fresh chat applies them to new cases and names the source, checks it admits what it doesn't know, then corrects a rule and checks the new version wins. Report in `exports/`. Test items are deleted afterwards unless `--keep`.
+
 ## Load John's knowledge
 
 ```bash

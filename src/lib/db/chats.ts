@@ -24,6 +24,7 @@ export async function saveMessages(conversationId: string, messages: UIMessage[]
       role: m.role,
       parts: m.parts,
       position,
+      meta: (m.metadata as Record<string, unknown> | undefined) ?? null,
       // Keep each reply's own model badge; the newest reply gets the model that just answered.
       model_used:
         m.role !== "assistant"
@@ -34,6 +35,10 @@ export async function saveMessages(conversationId: string, messages: UIMessage[]
     }));
   if (!rows.length) return;
   let { error } = await db().from("ai_messages").upsert(rows, { onConflict: "id" });
+  if (error && /meta/.test(error.message)) {
+    // Database is missing migration 0007: save without message metadata.
+    ({ error } = await db().from("ai_messages").upsert(rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "meta"))), { onConflict: "id" }));
+  }
   if (error && /position/.test(error.message)) {
     // Database is missing migration 0003: still save the chat, just without the order column.
     console.error("ai_messages.position is missing — run supabase/migrations/0003_message_order.sql");
@@ -43,17 +48,21 @@ export async function saveMessages(conversationId: string, messages: UIMessage[]
 }
 
 export async function loadMessages(conversationId: string): Promise<UIMessage[]> {
-  const base = () => db().from("ai_messages").select("id, role, parts, model_used").eq("conversation_id", conversationId);
-  let { data, error } = await base().order("position", { ascending: true, nullsFirst: true }).order("created_at", { ascending: true });
-  if (error) {
-    console.error("loadMessages", error.message);
-    ({ data, error } = await base().order("created_at", { ascending: true }));
+  type Row = { id: string; role: string; parts: unknown; model_used: string | null; meta?: Record<string, unknown> | null };
+  const q = (cols: string) => db().from("ai_messages").select(cols).eq("conversation_id", conversationId);
+  const ordered = (cols: string) => q(cols).order("position", { ascending: true, nullsFirst: true }).order("created_at", { ascending: true });
+  let res = await ordered("id, role, parts, model_used, meta");
+  if (res.error) res = await ordered("id, role, parts, model_used"); // before migration 0007
+  if (res.error) {
+    console.error("loadMessages", res.error.message);
+    res = await q("id, role, parts, model_used").order("created_at", { ascending: true }); // before 0003
   }
-  return (data ?? []).map((r) => ({
+  const data = (res.data ?? []) as unknown as Row[];
+  return data.map((r) => ({
     id: r.id,
     role: r.role,
     parts: r.parts,
-    metadata: r.model_used ? { model: r.model_used } : undefined,
+    metadata: r.meta ?? (r.model_used ? { model: r.model_used } : undefined),
   })) as UIMessage[];
 }
 
