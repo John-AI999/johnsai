@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/Shell";
+import { VoiceSettingsCard } from "@/components/voice/VoiceSettingsCard";
 
 interface Workflow {
   id: string;
@@ -104,6 +105,8 @@ function SettingsInner() {
         )}
         {s && (
           <>
+            <VoiceSettingsCard />
+
             <section className={card}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-serif text-lg font-semibold">Gmail and Google Calendar</h2>

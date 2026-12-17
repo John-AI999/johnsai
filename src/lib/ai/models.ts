@@ -16,6 +16,7 @@ export const MODEL_IDS = {
   grok: process.env.MODEL_GROK ?? "grok-latest",
   embedding: process.env.MODEL_EMBEDDING ?? "text-embedding-3-small", // 1536 dims, matches the schema
   transcription: process.env.MODEL_TRANSCRIBE ?? "gpt-4o-transcribe",
+  speech: process.env.MODEL_TTS ?? "gpt-4o-mini-tts",
 } as const;
 
 export type Provider = "claude" | "gpt" | "grok";
@@ -74,6 +75,10 @@ export function embeddingModel() {
 
 export function transcriptionModel() {
   return openai.transcription(MODEL_IDS.transcription);
+}
+
+export function speechModel() {
+  return openai.speech(MODEL_IDS.speech);
 }
 
 export function modelIdFor(p: Provider): string {

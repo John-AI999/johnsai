@@ -117,6 +117,15 @@ In each workflow, open the HTTP node, replace `YOUR-APP-ADDRESS` with JohnsAI's 
 
 John sees results under **Notifications**. **Reply / instruct** opens the email in a chat ("tell them it ships Friday"), JohnsAI reads the thread and prepares the reply as an approval card. In any chat he can also ask "what came in today?" or "label these as Factory".
 
+## Voice
+
+1. Run `supabase/migrations/0006_settings.sql` in the Supabase SQL Editor (Settings lists it if missing).
+2. Nothing else to configure: voice uses the existing `OPENAI_API_KEY` (transcription `MODEL_TRANSCRIBE`, speech `MODEL_TTS`, default `gpt-4o-mini-tts`).
+3. In the chat, tap the **wave button** next to the microphone. JohnsAI listens, stops when John pauses, answers out loud while the reply is still being written, then listens again. Tap the circle to interrupt; **Type instead** leaves voice mode.
+4. **Settings → Voice**: voice, speed, how long a pause ends John's turn, and whether every reply is read aloud. Saved on the server, so iPhone and laptop match. Every reply also has a **Listen** button.
+
+The site must be on HTTPS (it is, via Caddy) or browsers block the microphone. On iPhone, allow the microphone when Safari asks; the screen stays on while talking.
+
 ## Load John's knowledge
 
 ```bash

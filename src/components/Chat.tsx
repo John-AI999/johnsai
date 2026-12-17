@@ -6,6 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "./Markdown";
 import { VoiceButton } from "./VoiceButton";
 import { ActionCard } from "./ActionCard";
+import { Speaker, unlockAudio } from "./voice/audio";
+import { TalkMode } from "./voice/TalkMode";
+import { DEFAULT_VOICE, type VoiceSettings } from "@/lib/voice/settings";
 
 type Mode = "auto" | "claude" | "gpt" | "grok";
 const MODES: { id: Mode; label: string }[] = [
@@ -85,6 +88,47 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
   });
 
   const busy = status === "submitted" || status === "streaming";
+
+  // --- voice ---
+  const speaker = useMemo(() => new Speaker(), []);
+  const [voice, setVoice] = useState<VoiceSettings>(DEFAULT_VOICE);
+  const [talk, setTalk] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [sayingIndex, setSayingIndex] = useState<number | null>(null);
+  /** Index of the reply that should be read aloud as it streams (-1: none). */
+  const followFrom = useRef(-1);
+
+  useEffect(() => {
+    fetch("/api/voice")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v) => v && setVoice(v))
+      .catch(() => {});
+    const off = speaker.on((on) => {
+      setSpeaking(on);
+      if (!on) setSayingIndex(null);
+    });
+    return () => {
+      off();
+      speaker.stop();
+    };
+  }, [speaker]);
+
+  useEffect(() => {
+    const i = messages.length - 1;
+    const last = messages[i];
+    if (!last || last.role !== "assistant" || followFrom.current < 0 || i < followFrom.current) return;
+    if (!talk && voice.readAloud !== "always") return;
+    const text = last.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("");
+    speaker.follow(`reply-${i}`, text, !busy);
+  }, [messages, busy, talk, voice.readAloud, speaker]);
+
+  function listenTo(i: number, text: string) {
+    unlockAudio();
+    if (sayingIndex === i && speaking) return speaker.stop();
+    followFrom.current = -1;
+    speaker.say(text);
+    setSayingIndex(i);
+  }
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -122,6 +166,9 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
     const names = files.filter((f) => f.status === "ready").map((f) => f.name);
     const full = names.length ? `${t}\n\n_Attached: ${names.join(", ")}_` : t;
     if (messages.length === 0 && window.location.pathname === "/") window.history.replaceState(null, "", `/c/${id}`);
+    speaker.stop();
+    if (voice.readAloud === "always") unlockAudio();
+    followFrom.current = messages.length + 1;
     sendMessage({ text: full }, { body: { mode, fileIds } });
     setInput("");
     setFiles([]);
@@ -168,7 +215,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
             </div>
           )}
 
-          {messages.map((m) => {
+          {messages.map((m, idx) => {
             const meta = (m.metadata ?? {}) as Meta;
             const text = m.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("");
             const tools = m.parts.filter((p) => p.type.startsWith("tool-"));
@@ -208,6 +255,9 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
                         </span>
                         <button onClick={() => navigator.clipboard.writeText(text)} className="hover:text-ink">
                           Copy
+                        </button>
+                        <button onClick={() => listenTo(idx, text)} className="hover:text-ink">
+                          {sayingIndex === idx && speaking ? "Stop" : "Listen"}
                         </button>
                       </div>
                     )}
@@ -251,6 +301,20 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               ))}
             </div>
           )}
+          {talk ? (
+            <TalkMode
+              speaker={speaker}
+              busy={busy}
+              failed={Boolean(error)}
+              pauseSeconds={voice.pauseSeconds}
+              onSend={(t) => send(t)}
+              onStopReply={() => stop()}
+              onExit={() => {
+                setTalk(false);
+                speaker.stop();
+              }}
+            />
+          ) : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -297,6 +361,21 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               className="max-h-56 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] text-ink placeholder:text-ink-3 focus:outline-none"
             />
             <VoiceButton disabled={busy} onText={(t) => setInput((cur) => (cur ? `${cur} ${t}` : t))} />
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio();
+                setTalk(true);
+              }}
+              disabled={busy || uploading}
+              title="Talk with JohnsAI — it listens and answers out loud"
+              aria-label="Start a voice conversation"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-rule text-ink-2 hover:border-accent hover:text-accent disabled:opacity-40"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
+              </svg>
+            </button>
             {busy ? (
               <button
                 type="button"
@@ -315,6 +394,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               </button>
             )}
           </form>
+          )}
           <p className="mt-1.5 text-center text-[11px] text-ink-3">
             JohnsAI can be wrong. Check anything that goes to the factory or a customer.
           </p>
