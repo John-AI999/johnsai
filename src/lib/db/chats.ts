@@ -2,14 +2,19 @@ import "server-only";
 import type { UIMessage } from "ai";
 import { db } from "./supabase";
 
-export async function ensureConversation(id: string, userEmail: string, firstText: string, mode: string) {
-  const { data } = await db().from("ai_conversations").select("id").eq("id", id).maybeSingle();
-  if (data) {
-    await db().from("ai_conversations").update({ model_mode: mode, updated_at: new Date().toISOString() }).eq("id", id);
-    return;
+/** One database call: insert a new chat, or touch an existing one. */
+export async function ensureConversation(id: string, userEmail: string, firstText: string, mode: string, isNew = false) {
+  const touch = () => db().from("ai_conversations").update({ model_mode: mode, updated_at: new Date().toISOString() }).eq("id", id).select("id");
+  if (!isNew) {
+    const { data } = await touch();
+    if (data?.length) return;
   }
   const title = firstText.replace(/\s+/g, " ").trim().slice(0, 60) || "New chat";
   const { error } = await db().from("ai_conversations").insert({ id, user_email: userEmail, title, model_mode: mode });
+  if (error && /duplicate|unique/i.test(error.message)) {
+    await touch();
+    return;
+  }
   if (error) throw new Error(error.message);
 }
 

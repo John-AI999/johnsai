@@ -41,6 +41,15 @@ export function TalkMode({
   const current = useRef<Listening | null>(null);
   const phaseRef = useRef<Phase>("paused");
   const alive = useRef(true);
+  // Live value of `busy` for timers (a closure would see an old one), and whether
+  // the reply has actually started since John's turn was sent.
+  const busyRef = useRef(busy);
+  const sawReply = useRef(false);
+  const sentAt = useRef(0);
+  useEffect(() => {
+    busyRef.current = busy;
+    if (busy) sawReply.current = true;
+  }, [busy]);
 
   const go = useCallback((p: Phase) => {
     phaseRef.current = p;
@@ -73,7 +82,7 @@ export function TalkMode({
     }
     go("transcribing");
     try {
-      const text = await transcribeBlob(blob);
+      const text = await transcribeBlob(blob, true);
       if (!alive.current) return;
       if (!text) {
         setNote("I couldn't make that out. Tap to try again.");
@@ -81,6 +90,8 @@ export function TalkMode({
         return;
       }
       setHeard(text);
+      sawReply.current = false;
+      sentAt.current = Date.now();
       go("thinking");
       onSend(text);
     } catch (e) {
@@ -108,12 +119,15 @@ export function TalkMode({
       const p = phaseRef.current;
       if (p !== "thinking" && p !== "speaking") return;
       if (speaker.speaking) return go("speaking");
-      if (busy) return;
+      if (busyRef.current) return;
+      // The reply hasn't started yet (the request is still on its way): keep waiting,
+      // unless nothing has happened for a long time.
+      if (!sawReply.current && Date.now() - sentAt.current < 20000) return;
       // Give the last sentences a moment to be queued before deciding the reply is over.
       setTimeout(() => {
         if (!alive.current) return;
         const q = phaseRef.current;
-        if ((q === "thinking" || q === "speaking") && !speaker.speaking && !busy) {
+        if ((q === "thinking" || q === "speaking") && !speaker.speaking && !busyRef.current) {
           if (speaker.lastError) {
             setNote(`Couldn't play the reply aloud: ${speaker.lastError}`);
             go("paused");

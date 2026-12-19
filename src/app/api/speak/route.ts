@@ -31,7 +31,7 @@ export const POST = guarded(async (req) => {
     speed,
     outputFormat: "mp3",
     ...(MODEL_IDS.speech.startsWith("gpt-")
-      ? { instructions: "You are John's personal assistant. Speak naturally and warmly at a calm, clear business pace." }
+      ? { instructions: "You are John's personal assistant. Speak naturally and conversationally at a brisk, friendly pace, like a sharp assistant on a phone call." }
       : {}),
   });
   await logUsage("openai", MODEL_IDS.speech, "speak", text.length, 0);

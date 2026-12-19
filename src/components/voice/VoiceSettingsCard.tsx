@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_VOICE, VOICES, type VoiceSettings } from "@/lib/voice/settings";
+import { DEFAULT_VOICE, LANGUAGES, VOICES, type VoiceSettings } from "@/lib/voice/settings";
 import { unlockAudio } from "./audio";
 
 const select = "rounded-lg border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none";
@@ -81,12 +81,23 @@ export function VoiceSettingsCard() {
           </div>
         </label>
         <label className="space-y-1 text-sm">
+          <span className="block text-ink-2">Language you speak</span>
+          <select className={select} value={v.language} onChange={(e) => save({ ...v, language: e.target.value as VoiceSettings["language"] })}>
+            {LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <span className="block text-xs text-ink-3">A fixed language stops JohnsAI mishearing you as another language.</span>
+        </label>
+        <label className="space-y-1 text-sm">
           <span className="block text-ink-2">Speaking speed: {v.speed.toFixed(2)}×</span>
           <input type="range" min={0.75} max={1.5} step={0.05} value={v.speed} onChange={(e) => setV({ ...v, speed: Number(e.target.value) })} onPointerUp={() => save(v)} onKeyUp={() => save(v)} className="w-full accent-[var(--accent)]" />
         </label>
         <label className="space-y-1 text-sm">
           <span className="block text-ink-2">Pause before I answer: {v.pauseSeconds.toFixed(1)} s</span>
-          <input type="range" min={0.6} max={3} step={0.1} value={v.pauseSeconds} onChange={(e) => setV({ ...v, pauseSeconds: Number(e.target.value) })} onPointerUp={() => save(v)} onKeyUp={() => save(v)} className="w-full accent-[var(--accent)]" />
+          <input type="range" min={0.5} max={3} step={0.1} value={v.pauseSeconds} onChange={(e) => setV({ ...v, pauseSeconds: Number(e.target.value) })} onPointerUp={() => save(v)} onKeyUp={() => save(v)} className="w-full accent-[var(--accent)]" />
           <span className="block text-xs text-ink-3">Longer if JohnsAI answers before you finish a thought.</span>
         </label>
       </div>

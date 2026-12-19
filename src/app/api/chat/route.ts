@@ -14,7 +14,7 @@ import { AuthError, requireUser, unauthorized } from "@/lib/auth";
 import { route } from "@/lib/ai/router";
 import { withFallback } from "@/lib/ai/fallback";
 import { toolsFor } from "@/lib/ai/tools";
-import { systemInstructions } from "@/lib/ai/prompt";
+import { systemInstructions, VOICE_INSTRUCTIONS } from "@/lib/ai/prompt";
 import { logUsage } from "@/lib/ai/usage";
 import { ensureConversation, loadMessages, saveMessages } from "@/lib/db/chats";
 import { memoryInstructions, recall } from "@/lib/memory/recall";
@@ -30,6 +30,8 @@ const Body = z.object({
   mode: z.enum(["auto", "claude", "gpt", "grok"]).default("auto"),
   fileIds: z.array(z.string()).optional(),
   trigger: z.string().optional(),
+  /** Sent from Talk mode: use the faster model and a short spoken style. */
+  voice: z.boolean().optional(),
 });
 
 function textOf(m: UIMessage): string {
@@ -82,8 +84,21 @@ export async function POST(req: Request) {
   const lastText = textOf(last);
   const regenerate = parsed.data.trigger === "regenerate-message";
 
+  const voice = parsed.data.voice === true;
+
+  // Everything that doesn't depend on each other happens at once (each is a
+  // network round trip; done one after another they cost ~1–2 s per message).
+  const userTexts = messages.filter((m) => m.role === "user").map(textOf);
+  const query = lastText.split(/\s+/).length < 8 ? userTexts.slice(-2).join("\n") : lastText;
+  const [prev, , memory, baseInstructions, modelMessages] = await Promise.all([
+    latestRun(last.id),
+    ensureConversation(id, email, lastText, mode, messages.length === 1),
+    recall(query),
+    systemInstructions(),
+    convertToModelMessages(messages),
+  ]);
+
   // Idempotency: this user message may already have a reply running or done.
-  const prev = await latestRun(last.id);
   if (prev && !regenerate) {
     if (prev.status === "running" && isLive(prev.id)) {
       const s = replay(prev.id);
@@ -91,33 +106,34 @@ export async function POST(req: Request) {
     }
     if (prev.status === "done" && prev.assistant_message_id) return savedReply(id, prev.assistant_message_id, prev.id);
   }
-  if (prev?.status === "running" && !isLive(prev.id)) await updateRun(prev.id, { status: "interrupted", error: "Server restarted during the reply" });
+  if (prev?.status === "running" && !isLive(prev.id)) void updateRun(prev.id, { status: "interrupted", error: "Server restarted during the reply" });
 
-  await ensureConversation(id, email, lastText, mode);
-  // John's message is saved before anything else, so it is never lost.
-  await saveMessages(id, messages);
-  const runId = await createRun(id, last.id, (prev?.attempt ?? 0) + 1);
-  const ref = runId ?? "no-run";
-  const abort = runId ? createLive(runId, id) : new AbortController();
+  // The run id is made here so the reply can start at once; John's message and
+  // the run record are written in the background (awaited before the reply is saved).
+  const runId: string = crypto.randomUUID();
+  const ref = runId;
+  const abort = createLive(runId, id);
+  const ready = (async () => {
+    await saveMessages(id, messages); // John's message is never lost
+    return createRun(id, last.id, (prev?.attempt ?? 0) + 1, runId);
+  })().catch((e) => {
+    console.error("chat run setup:", e instanceof Error ? e.message : e);
+    return null;
+  });
+  const stage = (patch: Parameters<typeof updateRun>[1]) => void ready.then((r) => (r ? updateRun(runId, patch) : undefined));
 
-  const decision = route(mode, lastText, Boolean(fileIds?.length));
-  const { model, answeredBy } = withFallback(decision.primary, decision.fallbacks);
+  const decision = voice && mode === "auto" ? { primary: "claude" as const, fallbacks: ["gpt", "grok"] as ("gpt" | "grok")[], reason: "voice" } : route(mode, lastText, Boolean(fileIds?.length));
+  const { model, answeredBy } = withFallback(decision.primary, decision.fallbacks, voice);
   const attached = fileIds?.length
     ? `\n\nJohn attached these files to this message (ids for the file tools): ${fileIds.join(", ")}. Use them to answer.`
     : "";
-
-  // Shared memory: what John has taught that is relevant, whichever model answers.
-  await updateRun(runId, { stage: "memory", provider: decision.primary, model: answeredBy.modelId });
-  const userTexts = messages.filter((m) => m.role === "user").map(textOf);
-  const query = lastText.split(/\s+/).length < 8 ? userTexts.slice(-2).join("\n") : lastText;
-  const memory = await recall(query);
-  await updateRun(runId, { stage: "model" });
+  stage({ stage: "model", provider: decision.primary, model: answeredBy.modelId });
 
   let failure: { stage: string; error: unknown } | null = null;
   const result = streamText({
     model,
-    instructions: (await systemInstructions()) + memoryInstructions(memory) + attached,
-    messages: await convertToModelMessages(messages),
+    instructions: baseInstructions + memoryInstructions(memory) + attached + (voice ? VOICE_INSTRUCTIONS : ""),
+    messages: modelMessages,
     tools: toolsFor(decision.primary, id),
     stopWhen: stepCountIs(12),
     abortSignal: abort.signal, // only the Stop button aborts; a lost connection does not
@@ -152,14 +168,15 @@ export async function POST(req: Request) {
     },
     // Save after every step (e.g. after a tool ran), so a long reply is never lost.
     onStepEnd: async ({ messages: all }) => {
+      await ready;
       await saveMessages(id, all, answeredBy.modelId);
-      await updateRun(runId, { stage: "tools" });
+      stage({ stage: "tools" });
     },
     onEnd: async ({ messages: all, isAborted, responseMessage }) => {
-      await updateRun(runId, { stage: "saving" });
+      const hasRun = await ready;
       await saveMessages(id, all, answeredBy.modelId);
       const f = failure as { stage: string; error: unknown } | null;
-      await finishRun(runId, id, {
+      if (hasRun) await finishRun(runId, id, {
         status: isAborted ? "stopped" : f ? "error" : "done",
         stage: f ? f.stage : "done",
         provider: answeredBy.provider,
@@ -192,7 +209,7 @@ export async function POST(req: Request) {
     }
     if (Date.now() - lastSave > 3000) {
       lastSave = Date.now();
-      void updateRun(runId, { partial_text: partial });
+      stage({ partial_text: partial });
     }
   };
 
@@ -202,7 +219,7 @@ export async function POST(req: Request) {
     // The server reads its own copy of the stream to the end, so the reply
     // finishes and is saved even when the phone goes away mid-answer.
     consumeSseStream: ({ stream }) => {
-      void pump(runId ?? "", stream, onChunk).catch((e) => console.error("pump", e));
+      void pump(runId, stream, onChunk).catch((e) => console.error("pump", e));
     },
   });
 }

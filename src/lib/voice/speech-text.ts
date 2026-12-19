@@ -60,14 +60,21 @@ export function speakable(md: string, done = true): string {
 export function nextChunk(text: string, from: number, done: boolean, first: boolean): { chunk: string; end: number } | null {
   const rest = text.slice(from);
   if (!rest.trim()) return null;
-  const min = first ? 40 : 220;
+  // The first piece is short so John hears something quickly; the rest are
+  // fetched while earlier pieces play, so they can be longer.
+  const min = first ? 18 : 140;
   const max = 900;
 
   // Sentence ends: . ! ? followed by space/newline, or a line break.
+  // For the first piece a comma or dash after a few words also counts.
   const ends: number[] = [];
-  const re = /[.!?…]["')\]]?(?=\s)|\n/g;
+  const re = first ? /[.!?…]["')\]]?(?=\s)|\n|[,;:–—](?=\s)/g : /[.!?…]["')\]]?(?=\s)|\n/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(rest))) ends.push(m.index + m[0].length);
+  while ((m = re.exec(rest))) {
+    const e = m.index + m[0].length;
+    if (/[,;:–—]/.test(m[0]) && e < 40) continue; // a comma only after ~6 words
+    ends.push(e);
+  }
 
   let cut = -1;
   for (const e of ends) {

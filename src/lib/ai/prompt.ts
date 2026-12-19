@@ -4,7 +4,17 @@ import { db } from "@/lib/db/supabase";
 const NAME = process.env.ASSISTANT_NAME ?? "JohnsAI";
 
 /** A compact profile of John from approved, non-rule knowledge items. */
+let profileCache: { at: number; text: string } | null = null;
+
+/** Profile changes rarely; re-read it at most once a minute (saves a database call per message). */
 export async function profileContext(limit = 40): Promise<string> {
+  if (profileCache && Date.now() - profileCache.at < 60_000) return profileCache.text;
+  const text = await readProfile(limit);
+  profileCache = { at: Date.now(), text };
+  return text;
+}
+
+async function readProfile(limit: number): Promise<string> {
   // Who John is and how he works. Rules and corrections come through memory recall instead.
   const { data } = await db()
     .from("ai_knowledge_items")
@@ -16,6 +26,15 @@ export async function profileContext(limit = 40): Promise<string> {
   if (!data?.length) return "No approved profile facts yet.";
   return data.map((d) => `- [${d.category}] ${d.title}: ${d.content}`).join("\n");
 }
+
+/** Extra rules when John is talking (Talk mode): short, spoken, fast. */
+export const VOICE_INSTRUCTIONS = `
+
+VOICE MODE — John is talking to you and hears your reply read aloud:
+- Answer first, in one to three short natural spoken sentences. No preamble, no "Great question".
+- No markdown, lists, tables, headings, links or emojis. Say numbers the way a person would.
+- If the full answer is long (a list of orders, a draft email), give the key point and say the details are on screen, then put them after a blank line.
+- Reply in English unless John clearly spoke to you in another language.`;
 
 export async function systemInstructions(): Promise<string> {
   const tz = process.env.APP_TIMEZONE ?? "Asia/Kolkata";

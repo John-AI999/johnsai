@@ -260,7 +260,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
     }
   }
 
-  function send(text: string) {
+  function send(text: string, spoken = false) {
     const t = text.trim();
     if (!t || busy || uploading) return;
     const fileIds = files.filter((f) => f.status === "ready").map((f) => f.id);
@@ -271,7 +271,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
     setFailure(null);
     if (voice.readAloud === "always") unlockAudio();
     followFrom.current = messages.length + 1;
-    sendMessage({ text: full }, { body: { mode, fileIds } });
+    sendMessage({ text: full }, { body: { mode, fileIds, voice: spoken } });
     setInput("");
     setFiles([]);
   }
@@ -448,7 +448,7 @@ export function Chat({ id, initialMessages, initialMode = "auto" }: { id: string
               busy={busy}
               failed={Boolean(error)}
               pauseSeconds={voice.pauseSeconds}
-              onSend={(t) => send(t)}
+              onSend={(t) => send(t, true)}
               onStopReply={() => stopReply()}
               onExit={() => {
                 setTalk(false);

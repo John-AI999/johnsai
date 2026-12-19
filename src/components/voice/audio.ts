@@ -34,11 +34,13 @@ export function unlockAudio() {
   } catch {}
 }
 
-export async function transcribeBlob(blob: Blob): Promise<string> {
+/** `fast`: Talk mode (quicker model for short turns). */
+export async function transcribeBlob(blob: Blob, fast = false): Promise<string> {
   const mime = blob.type || "audio/webm";
   const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
   const fd = new FormData();
   fd.append("audio", new File([blob], `voice.${ext}`, { type: mime }));
+  if (fast) fd.append("fast", "1");
   const res = await fetch("/api/transcribe", { method: "POST", body: fd });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error ?? "Could not understand the recording");

@@ -20,6 +20,10 @@ describe("nextChunk", () => {
   it("waits for a complete sentence while streaming", () => {
     expect(nextChunk("Hello John, the order for Mr Shah is", 0, false, true)).toBeNull();
   });
+  it("starts speaking at a comma after a few words", () => {
+    const n = nextChunk("Yes John, the jacket for Mr Shah has enough ease, about four inches over his chest", 0, false, true)!;
+    expect(n.chunk).toBe("Yes John, the jacket for Mr Shah has enough ease,");
+  });
   it("releases a short first sentence quickly", () => {
     const t = "Hello John, the order for Mr Shah is ready. The trousers need";
     const n = nextChunk(t, 0, false, true)!;
@@ -41,6 +45,11 @@ describe("nextChunk", () => {
 
 describe("voice settings", () => {
   it("falls back to safe defaults", () => {
-    expect(cleanVoiceSettings({ voice: "nope", speed: 9, readAloud: "x" })).toEqual({ readAloud: "talk", voice: "ash", speed: 1.5, pauseSeconds: 1.2 });
+    expect(cleanVoiceSettings({ voice: "nope", speed: 9, readAloud: "x", language: "jp" })).toEqual({ readAloud: "talk", voice: "ash", speed: 1.5, pauseSeconds: 0.9, language: "en", v: 2 });
+  });
+  it("moves the old default pause to the faster one, but keeps a pause John chose", () => {
+    expect(cleanVoiceSettings({ pauseSeconds: 1.2 }).pauseSeconds).toBe(0.9);
+    expect(cleanVoiceSettings({ pauseSeconds: 1.5 }).pauseSeconds).toBe(1.5);
+    expect(cleanVoiceSettings({ pauseSeconds: 1.2, v: 2 }).pauseSeconds).toBe(1.2);
   });
 });

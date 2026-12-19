@@ -46,11 +46,11 @@ export async function runById(id: string): Promise<RunRow | null> {
   return (data as RunRow) ?? null;
 }
 
-export async function createRun(conversationId: string, userMessageId: string, attempt: number): Promise<string | null> {
+export async function createRun(conversationId: string, userMessageId: string, attempt: number, id?: string): Promise<string | null> {
   if (!(await ok())) return null;
   const { data, error } = await db()
     .from("ai_chat_runs")
-    .insert({ conversation_id: conversationId, user_message_id: userMessageId, attempt })
+    .insert({ ...(id ? { id } : {}), conversation_id: conversationId, user_message_id: userMessageId, attempt })
     .select("id")
     .single();
   if (error) {
